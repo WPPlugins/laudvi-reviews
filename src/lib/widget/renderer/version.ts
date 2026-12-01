@@ -2,4 +2,4 @@
 // WEBREV-001 — the ONE renderer version, shared by every build of this source: the hosted embed
 // and the WordPress plugin's readable copy (LAUDVI-WP). Bump it whenever the renderer source
 // changes (scripts/build-widget.mjs; the drift tests fail until the committed builds match).
-export const RENDERER_VERSION = "1.5.0";
+export const RENDERER_VERSION = "1.10.0";

@@ -30,6 +30,24 @@ export type RatingLinkTarget = (typeof RATING_LINK_TARGETS)[number];
 export const RATING_STYLES = ["compact", "spotlight"] as const;
 export type RatingStyle = (typeof RATING_STYLES)[number];
 
+// SHOWCASE-001 — floating placement (data-float): the badge or rating layout pinned to a bottom
+// corner of the visitor's screen, with a button that hides it for that page view (nothing is
+// stored). Chosen per embed, never stored; other layouts ignore it.
+export const FLOAT_POSITIONS = ["right", "left"] as const;
+export type FloatPosition = (typeof FLOAT_POSITIONS)[number];
+
+// SHOWCASE-006 — the floating rating badge can open a small panel of recent reviews (data-panel
+// "reviews"). Chosen per embed, never stored; it needs data-float.
+export const PANEL_MODES = ["reviews"] as const;
+export type PanelMode = (typeof PANEL_MODES)[number];
+
+// SHOWCASE-005A/006 — the widget's optional contact button (migration 068). The server sends the
+// action and the owner's saved link; the WORDS are fixed here per action (never sent as text).
+export const CTA_ACTIONS = ["call", "book", "quote", "contact"] as const;
+export type CtaAction = (typeof CTA_ACTIONS)[number];
+export const CTA_LABELS: Record<CtaAction, string> = { call: "Call us", book: "Book now", quote: "Get a quote", contact: "Contact us" };
+export type WidgetCta = { action: CtaAction; href: string };
+
 export const WIDGET_MIN_REVIEWS = 3;
 export const WIDGET_MAX_REVIEWS = 12;
 
@@ -73,6 +91,9 @@ export type WidgetPayloadOk = {
   links: { googleReviews: string | null; writeReview: string | null; poweredBy?: string | null };
   attribution: { source: "google"; label: string };
   generatedAt: string;
+  // cta (added in v1, optional; SHOWCASE-005A): the owner's contact button, when one is saved.
+  // Renderers accept only a known action with a tel: number (call) or an https link (others).
+  cta?: WidgetCta | null;
 };
 
 // Unknown, disabled, rotated and switched-off widgets are indistinguishable (no key oracle).

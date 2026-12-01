@@ -4,15 +4,15 @@ Tags: reviews, google reviews, testimonials, review widget
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Show your business's Google reviews from your Laudvi account as a badge, carousel or grid.
+Show your business's Google reviews from your Laudvi account as a badge, carousel, grid or compact rating badge.
 
 == Description ==
 
-[Laudvi](https://www.laudvi.com) is a hosted reputation service for small businesses: it helps a business ask its customers for reviews and keeps its Google reviews in one place. One feature, the Review Showcase, lets the business show its own Google reviews on its website.
+[Laudvi](https://www.laudvi.com/?utm_source=wordpress.org&utm_medium=plugin-listing&utm_campaign=laudvi-reviews) is a hosted customer review service for small businesses: it helps a business ask its customers for reviews and keeps its Google reviews in one place. One feature, the Review Showcase, lets the business show its own Google reviews on its website.
 
 This plugin connects your WordPress site to the Review Showcase in your Laudvi account. Add the "Laudvi Reviews" block, or the `[laudvi_reviews]` shortcode, to any page.
 
@@ -20,9 +20,11 @@ You can create several widgets in Laudvi, for example a carousel for your homepa
 
 * In your Laudvi account you choose whether the Review Showcase is published, its layout, colours and number of reviews, and whether your replies are shown.
 * Changes appear on your site without editing the page.
-* The plugin stores two settings: your public widget key, and whether to show an optional "Powered by Laudvi.com" link (off unless you turn it on). It stores no reviews or credentials, makes no requests from your server and adds no tracking.
+* The plugin stores three settings: your public widget key, whether to show an optional "Powered by Laudvi.com" link, and whether to count engagement (both off unless you turn them on). It stores no reviews or credentials and makes no requests from your server.
 
 **A Laudvi account is required.** The reviews, and the choice of what to publish, come from your Laudvi account, which connects to your Google Business Profile. Without an account and a widget key, the plugin shows nothing to visitors (administrators see a short setup reminder).
+
+Laudvi is a paid service: $49/month, month-to-month, after a 14-day free trial (no credit card to start). The plugin itself is free to install. See https://www.laudvi.com/pricing.
 
 = How the review widget works =
 
@@ -44,10 +46,14 @@ The widget can show a small "Powered by Laudvi.com" link under the reviews. It i
 
 `[laudvi_reviews]` uses your Laudvi defaults. Optional attributes:
 
-* `layout`: `badge`, `carousel` or `grid`.
+* `layout`: `badge`, `carousel`, `grid` or `rating` (a compact line with your Google rating, stars and review count).
 * `count`: 3 to 12 reviews.
+* `style` (rating layout): `compact` (default) or `spotlight` (a navy card).
+* `link` (rating layout): `reviews` (default: your reviews on Google) or `write` (the page to leave a Google review).
+* `panel` (a floating rating badge): `reviews` lets visitors tap the badge to see your 3 newest Google reviews, with links to all your reviews on Google.
+* `float` (badge and rating layouts): `right` or `left` keeps it in that bottom corner of the screen as visitors scroll. Visitors can hide it with its × button for the page they are on; nothing is stored.
 
-Example: `[laudvi_reviews layout="grid" count="6"]`
+Examples: `[laudvi_reviews layout="grid" count="6"]`, `[laudvi_reviews layout="rating" style="spotlight" float="right"]`
 
 == External services ==
 
@@ -56,9 +62,10 @@ This plugin relies on the Laudvi service (https://www.laudvi.com), operated by L
 * **When:** each time a page that contains the Laudvi Reviews block or shortcode is viewed, and a widget key is saved.
 * **Where:** `https://www.laudvi.com/api/widget/v1/{your widget key}` (optionally with `?count=` when you set a number of reviews).
 * **What is sent:** your public widget key and the review count, plus what any browser request carries: the visitor's IP address, user agent and, under the browser's usual referrer policy, your site's address (normally just the domain) in the Referer header. The request is made without cookies or credentials, and no visitor identifier, page content or form data is sent. Laudvi doesn't use the Referer for the widget.
-* **What Laudvi does with it:** it returns your published reviews, your Google rating and review count, your business name and your appearance settings. To protect the service from abuse, Laudvi briefly counts requests per IP address in memory, using a one-way hash of the address; the Laudvi application does not store visitors' IP addresses. Laudvi's hosting and network providers (Vercel and Cloudflare) process requests as part of serving them and may keep standard request logs.
+* **What Laudvi does with it:** it returns your published reviews, your Google rating and review count, your business name and your appearance settings. To protect the service from abuse, Laudvi briefly counts requests per IP address in memory, using a one-way hash of the address; the Laudvi application does not store visitors' IP addresses. Vercel, which hosts Laudvi, keeps standard request logs that include the IP address and browser type for up to 30 days.
 * **What is returned:** only what you chose to publish in Laudvi: reviewer display names, star ratings, review text and dates as they appear on Google, and, if you turned them on, your replies.
-* **No tracking:** the widget sets no cookies, uses no local storage, and loads no analytics or advertising code.
+* **Engagement counts (off unless you turn them on):** only if an administrator ticks "Count how often the widget is loaded, seen and clicked" in Settings → Laudvi Reviews, each visitor's browser also sends `https://www.laudvi.com/api/widget/v1/{your widget key}/count` a one-word message: when the widget loads, when at least half of it has been on screen for a second (each at most once per page view), and when a Google link or your contact button is clicked. It is sent without cookies and without the page address (no Referer); like any request it carries the IP address, user agent and your site's domain. Laudvi adds it to that day's totals and keeps only those totals, for up to about 13 months; it never stores the request or anything that identifies the visitor.
+* **No cookies or storage:** the widget sets no cookies, uses no local storage, and loads no third-party analytics or advertising code.
 
 Laudvi terms of service: https://www.laudvi.com/terms
 Laudvi privacy policy: https://www.laudvi.com/privacy
@@ -94,7 +101,24 @@ It adds one deferred script from your own site, only on pages that show the widg
 
 Both of its settings (the widget key and the link choice). It creates no other data in WordPress.
 
+== Screenshots ==
+
+1. The grid layout: your newest Google reviews at every rating, your reply when you choose to show it, and links to all your reviews on Google.
+2. The rating badge and the carousel layout.
+3. Settings → Laudvi Reviews: your widget key, and the optional "Powered by Laudvi.com" link and engagement counts, both off by default.
+
 == Changelog ==
+
+= 0.5.0 =
+* A floating rating badge can open your 3 newest Google reviews (`panel="reviews"`, or the block's checkbox), with links to all your reviews on Google and your contact button if you set one in Laudvi.
+* Optional engagement counts, off unless an administrator turns them on in Settings → Laudvi Reviews: daily totals of loads, on-screen views and clicks, with no cookies, no page address and no visitor identifier.
+* Review stars now always show the exact rating in the carousel, grid and badge.
+
+= 0.4.0 =
+* New rating badge layout (`layout="rating"`): your Google rating, stars and review count as one compact line or a spotlight card, linking to your reviews on Google or to the page to leave one.
+* The badge and the rating badge can float in a bottom corner of the screen (`float="right"` or `"left"`). Visitors can hide it for the page they are on; nothing is stored.
+* Carousel and grid show how recent the newest review shown is ("Newest review: 3 days ago").
+* The block offers the same options in its settings.
 
 = 0.3.1 =
 * The "Powered by Laudvi.com" link remains off by default, for new and existing installs, and appears only after an administrator ticks the setting in Settings → Laudvi Reviews; the setting now says plainly that it adds a public link to www.laudvi.com. Without it, the widget shows no Laudvi link or credit; only the Google source links (your Google reviews and "Write a review" on Google) appear.

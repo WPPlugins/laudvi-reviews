@@ -2,17 +2,21 @@
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 3,
 	"name": "laudvi/review-showcase",
-	"version": "0.3.1",
+	"version": "0.5.0",
 	"title": "Laudvi Reviews",
 	"category": "widgets",
 	"icon": "star-filled",
-	"description": "Your Google reviews from Laudvi, as a badge, carousel or grid.",
+	"description": "Your Google reviews from Laudvi, as a badge, carousel, grid or rating badge.",
 	"keywords": [ "reviews", "google reviews", "testimonials" ],
 	"textdomain": "laudvi-reviews",
 	"attributes": {
 		"key": { "type": "string", "default": "" },
-		"layout": { "type": "string", "enum": [ "", "badge", "carousel", "grid" ], "default": "" },
-		"count": { "type": "number", "default": 0 }
+		"layout": { "type": "string", "enum": [ "", "badge", "carousel", "grid", "rating" ], "default": "" },
+		"count": { "type": "number", "default": 0 },
+		"style": { "type": "string", "enum": [ "", "compact", "spotlight" ], "default": "" },
+		"link": { "type": "string", "enum": [ "", "reviews", "write" ], "default": "" },
+		"float": { "type": "string", "enum": [ "", "right", "left" ], "default": "" },
+		"panel": { "type": "boolean", "default": false }
 	},
 	"supports": { "html": false, "align": [ "wide", "full" ] },
 	"editorScript": "file:./index.js"

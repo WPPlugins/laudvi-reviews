@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Laudvi Reviews
  * Description:       Show your business's Google reviews from Laudvi on your site with a block or a shortcode.
- * Version:           0.3.1
+ * Version:           0.5.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Laudvi
@@ -25,11 +25,16 @@ defined( 'ABSPATH' ) || exit;
  * credentials, no tracking, no server-side requests.
  */
 
-const LAUDVI_RS_VERSION       = '0.3.1';
+const LAUDVI_RS_VERSION       = '0.5.0';
 const LAUDVI_RS_OPTION        = 'laudvi_reviews_key';
 const LAUDVI_RS_CREDIT_OPTION = 'laudvi_reviews_show_credit';
+const LAUDVI_RS_COUNTS_OPTION = 'laudvi_reviews_count_engagement';
 const LAUDVI_RS_HANDLE        = 'laudvi-reviews';
-const LAUDVI_RS_LAYOUTS       = array( 'badge', 'carousel', 'grid' );
+const LAUDVI_RS_LAYOUTS       = array( 'badge', 'carousel', 'grid', 'rating' );
+// The rating badge's options and the floating corners (the values the hosted embed accepts). Anything else is dropped.
+const LAUDVI_RS_RATING_STYLES = array( 'compact', 'spotlight' );
+const LAUDVI_RS_RATING_LINKS  = array( 'reviews', 'write' );
+const LAUDVI_RS_FLOATS        = array( 'right', 'left' );
 
 /**
  * A widget key is 32 URL-safe base64 characters (the same rule Laudvi's service applies).
@@ -62,6 +67,17 @@ function laudvi_rs_show_credit() {
 }
 
 /**
+ * Whether the site administrator turned on engagement counting (off by default, and off for
+ * every site that installed an earlier version). Only then does a placeholder carry
+ * data-counts="on"; the widget never counts without it.
+ *
+ * @return bool
+ */
+function laudvi_rs_count_engagement() {
+	return laudvi_rs_is_on( get_option( LAUDVI_RS_COUNTS_OPTION, false ) );
+}
+
+/**
  * Register the bundled widget script (enqueued only on pages that show a widget).
  */
 function laudvi_rs_register_script() {
@@ -75,7 +91,7 @@ add_action( 'init', 'laudvi_rs_register_script' );
  * given but malformed never falls back to the saved one: that would show a different widget.
  * Empty for visitors when there is no valid key.
  *
- * @param array $args { key: string, layout: string, count: int|string }.
+ * @param array $args { key: string, layout: string, count: int|string, style: string, link: string, float: string, panel: string }.
  * @return string HTML.
  */
 function laudvi_rs_render( $args ) {
@@ -100,6 +116,31 @@ function laudvi_rs_render( $args ) {
 	if ( 1 === preg_match( '/^(?:[3-9]|1[0-2])$/', $count ) ) {
 		$attrs .= ' data-count="' . esc_attr( $count ) . '"';
 	}
+	// Rating badge: its style and click destination (a fixed choice, never a URL). Defaults are omitted.
+	if ( 'rating' === $layout ) {
+		$style = isset( $args['style'] ) ? (string) $args['style'] : '';
+		if ( in_array( $style, LAUDVI_RS_RATING_STYLES, true ) && 'compact' !== $style ) {
+			$attrs .= ' data-style="' . esc_attr( $style ) . '"';
+		}
+		$link = isset( $args['link'] ) ? (string) $args['link'] : '';
+		if ( in_array( $link, LAUDVI_RS_RATING_LINKS, true ) && 'reviews' !== $link ) {
+			$attrs .= ' data-link="' . esc_attr( $link ) . '"';
+		}
+	}
+	// Floating in a bottom corner of the screen: badge and rating layouts only.
+	$float = isset( $args['float'] ) ? (string) $args['float'] : '';
+	if ( in_array( $layout, array( 'badge', 'rating' ), true ) && in_array( $float, LAUDVI_RS_FLOATS, true ) ) {
+		$attrs .= ' data-float="' . esc_attr( $float ) . '"';
+		// A floating rating badge can open the 3 newest reviews instead of linking straight to Google.
+		$panel = isset( $args['panel'] ) ? (string) $args['panel'] : '';
+		if ( 'rating' === $layout && 'reviews' === $panel ) {
+			$attrs .= ' data-panel="reviews"';
+		}
+	}
+	// Engagement counting only when the administrator turned it on (Settings → Laudvi Reviews).
+	if ( laudvi_rs_count_engagement() ) {
+		$attrs .= ' data-counts="on"';
+	}
 	// Always explicit, so any copy of the widget script on the page follows the site owner's choice.
 	$attrs .= laudvi_rs_show_credit() ? ' data-credit="on"' : ' data-credit="off"';
 	wp_enqueue_script( LAUDVI_RS_HANDLE );
@@ -107,15 +148,17 @@ function laudvi_rs_render( $args ) {
 }
 
 /**
- * Shortcode: [laudvi_reviews key="…" layout="badge|carousel|grid" count="3-12"]. All attributes are
- * optional: key picks one of the business's widgets (default: the key in Settings); without layout
- * and count, that widget's settings saved in Laudvi apply.
+ * Shortcode: [laudvi_reviews key="…" layout="badge|carousel|grid|rating" count="3-12"
+ * style="compact|spotlight" link="reviews|write" float="right|left" panel="reviews"]. All attributes are optional: key
+ * picks one of the business's widgets (default: the key in Settings); without layout and count, that
+ * widget's settings saved in Laudvi apply. style and link apply to the rating layout; float to the
+ * badge and rating layouts; panel to a floating rating badge.
  *
  * @param array|string $atts Shortcode attributes.
  * @return string
  */
 function laudvi_rs_shortcode( $atts ) {
-	$atts = shortcode_atts( array( 'key' => '', 'layout' => '', 'count' => '' ), $atts, 'laudvi_reviews' );
+	$atts = shortcode_atts( array( 'key' => '', 'layout' => '', 'count' => '', 'style' => '', 'link' => '', 'float' => '', 'panel' => '' ), $atts, 'laudvi_reviews' );
 	return laudvi_rs_render( $atts );
 }
 add_shortcode( 'laudvi_reviews', 'laudvi_rs_shortcode' );
@@ -134,6 +177,10 @@ function laudvi_rs_register_block() {
 						'key'    => isset( $attributes['key'] ) ? $attributes['key'] : '',
 						'layout' => isset( $attributes['layout'] ) ? $attributes['layout'] : '',
 						'count'  => $count,
+						'style'  => isset( $attributes['style'] ) ? $attributes['style'] : '',
+						'link'   => isset( $attributes['link'] ) ? $attributes['link'] : '',
+						'float'  => isset( $attributes['float'] ) ? $attributes['float'] : '',
+						'panel'  => ! empty( $attributes['panel'] ) ? 'reviews' : '',
 					)
 				);
 				// The wrapper carries the block's alignment and custom class; nothing at all when there is no widget.
@@ -172,7 +219,7 @@ function laudvi_rs_sanitize_credit( $value ) {
 }
 
 /**
- * Settings: the public widget key, and the optional credit (off by default).
+ * Settings: the public widget key, the optional credit and optional engagement counting (both off by default).
  */
 function laudvi_rs_register_setting() {
 	register_setting(
@@ -190,6 +237,15 @@ function laudvi_rs_register_setting() {
 		array(
 			'type'              => 'boolean',
 			'sanitize_callback' => 'laudvi_rs_sanitize_credit',
+			'default'           => false,
+		)
+	);
+	register_setting(
+		'laudvi_reviews',
+		LAUDVI_RS_COUNTS_OPTION,
+		array(
+			'type'              => 'boolean',
+			'sanitize_callback' => 'laudvi_rs_sanitize_credit', // the same plain on/off: anything but "on" is off
 			'default'           => false,
 		)
 	);
@@ -232,6 +288,16 @@ function laudvi_rs_settings_page() {
 							<?php esc_html_e( 'Show a “Powered by Laudvi.com” link under the reviews', 'laudvi-reviews' ); ?>
 						</label>
 						<p class="description"><?php esc_html_e( 'Off by default. Only if you tick this box, a public link to www.laudvi.com is added under the reviews on your site. The widget works the same either way.', 'laudvi-reviews' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Engagement counts', 'laudvi-reviews' ); ?></th>
+					<td>
+						<label for="laudvi-rs-counts">
+							<input id="laudvi-rs-counts" name="<?php echo esc_attr( LAUDVI_RS_COUNTS_OPTION ); ?>" type="checkbox" value="1" <?php checked( laudvi_rs_count_engagement() ); ?> />
+							<?php esc_html_e( 'Count how often the widget is loaded, seen and clicked', 'laudvi-reviews' ); ?>
+						</label>
+						<p class="description"><?php esc_html_e( 'Off by default. Only if you tick this box, each visitor’s browser sends Laudvi a short message when the widget loads, when it is on screen, and when a Google link or your contact button is clicked. No cookies, no page address and nothing that identifies the visitor; Laudvi keeps daily totals only, for up to about 13 months, and shows them in your Laudvi account.', 'laudvi-reviews' ); ?></p>
 					</td>
 				</tr>
 			</table>

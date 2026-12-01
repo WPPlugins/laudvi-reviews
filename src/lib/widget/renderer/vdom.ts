@@ -18,7 +18,12 @@ export function h(tag: string, attrs: Record<string, string | null | undefined |
 }
 
 const TAGS = new Set(["div", "section", "header", "footer", "ul", "li", "p", "span", "strong", "a", "button", "time", "blockquote", "article"]);
-const ATTRS = new Set(["class", "role", "href", "target", "rel", "type", "tabindex", "hidden", "datetime", "title", "data-action", "data-index"]);
+const ATTRS = new Set(["class", "id", "role", "href", "target", "rel", "type", "tabindex", "hidden", "datetime", "title", "data-action", "data-index", "data-count"]);
+
+// A phone link for the contact button: tel: with digits only (the data is validated server-side too).
+export function safeTelHref(url: string | null | undefined): string | null {
+  return url && /^tel:[+]?[0-9]{7,15}$/.test(url) ? url : null;
+}
 
 // Only https links, never credentials (the data is validated server-side too).
 export function safeHref(url: string | null | undefined): string | null {
@@ -44,7 +49,7 @@ export function toDom(doc: Doc, node: VNode | string): Node {
   for (const [name, value] of Object.entries(node.attrs ?? {})) {
     if (!allowed(name)) continue;
     if (name === "href") {
-      const href = safeHref(value);
+      const href = safeHref(value) ?? safeTelHref(value);
       if (href) el.setAttribute("href", href);
       continue;
     }

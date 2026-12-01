@@ -1,4 +1,4 @@
-/*! Laudvi Review Showcase renderer 1.5.0 (wordpress build) | contract v1 | GPL-2.0-or-later | https://www.laudvi.com */
+/*! Laudvi Review Showcase renderer 1.10.0 (wordpress build) | contract v1 | GPL-2.0-or-later | https://www.laudvi.com */
 "use strict";
 (() => {
   // lib/widget/contract.ts
@@ -7,6 +7,10 @@
   var EMBED_LAYOUTS = [...WIDGET_LAYOUTS, "rating"];
   var RATING_LINK_TARGETS = ["reviews", "write"];
   var RATING_STYLES = ["compact", "spotlight"];
+  var FLOAT_POSITIONS = ["right", "left"];
+  var PANEL_MODES = ["reviews"];
+  var CTA_ACTIONS = ["call", "book", "quote", "contact"];
+  var CTA_LABELS = { call: "Call us", book: "Book now", quote: "Get a quote", contact: "Contact us" };
   var WIDGET_MIN_REVIEWS = 3;
   var WIDGET_MAX_REVIEWS = 12;
   var LAUDVI_CREDIT_TEXT = "Powered by Laudvi.com";
@@ -20,7 +24,10 @@
     return { tag, attrs: clean, children };
   }
   var TAGS = /* @__PURE__ */ new Set(["div", "section", "header", "footer", "ul", "li", "p", "span", "strong", "a", "button", "time", "blockquote", "article"]);
-  var ATTRS = /* @__PURE__ */ new Set(["class", "role", "href", "target", "rel", "type", "tabindex", "hidden", "datetime", "title", "data-action", "data-index"]);
+  var ATTRS = /* @__PURE__ */ new Set(["class", "id", "role", "href", "target", "rel", "type", "tabindex", "hidden", "datetime", "title", "data-action", "data-index", "data-count"]);
+  function safeTelHref(url) {
+    return url && /^tel:[+]?[0-9]{7,15}$/.test(url) ? url : null;
+  }
   function safeHref(url) {
     if (!url) return null;
     try {
@@ -34,23 +41,23 @@
     return ATTRS.has(name) || /^aria-[a-z]+$/.test(name);
   }
   function toDom(doc, node) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if (typeof node === "string") return doc.createTextNode(node);
     if (!TAGS.has(node.tag)) throw new Error(`renderer: tag not allowed: ${node.tag}`);
     const el = doc.createElement(node.tag);
     for (const [name, value] of Object.entries((_a = node.attrs) != null ? _a : {})) {
       if (!allowed(name)) continue;
       if (name === "href") {
-        const href = safeHref(value);
+        const href = (_b = safeHref(value)) != null ? _b : safeTelHref(value);
         if (href) el.setAttribute("href", href);
         continue;
       }
       el.setAttribute(name, value);
     }
-    for (const [prop, value] of Object.entries((_b = node.style) != null ? _b : {})) {
+    for (const [prop, value] of Object.entries((_c = node.style) != null ? _c : {})) {
       if (/^--lv-[a-z-]+$/.test(prop)) el.style.setProperty(prop, value);
     }
-    for (const child of (_c = node.children) != null ? _c : []) if (child !== null && child !== false && child !== void 0) el.appendChild(toDom(doc, child));
+    for (const child of (_d = node.children) != null ? _d : []) if (child !== null && child !== false && child !== void 0) el.appendChild(toDom(doc, child));
     return el;
   }
 
@@ -61,6 +68,7 @@
   var LONG_TEXT = 220;
   var AVATAR_TONES = 6;
   var EXTERNAL = { target: "_blank", rel: "noopener noreferrer" };
+  var GOOGLE = { ...EXTERNAL, "data-count": "review" };
   function resolveLayout(requested, fallback) {
     return EMBED_LAYOUTS.includes(requested) ? requested : fallback;
   }
@@ -70,6 +78,22 @@
     const byKey = { reviews: safeHref(p.links.googleReviews), write: safeHref(p.links.writeReview) };
     return (_b = (_a = byKey[key]) != null ? _a : byKey.reviews) != null ? _b : byKey.write;
   }
+  function resolveFloat(requested, layout) {
+    return (layout === "badge" || layout === "rating") && FLOAT_POSITIONS.includes(requested) ? requested : null;
+  }
+  function resolvePanel(requested, layout, float) {
+    return layout === "rating" && float !== null && PANEL_MODES.includes(requested) ? requested : null;
+  }
+  function ctaLink(cta) {
+    if (!cta || !CTA_ACTIONS.includes(cta.action)) return null;
+    if (cta.action === "call") {
+      const tel = safeTelHref(cta.href);
+      return tel ? { label: CTA_LABELS.call, href: tel, external: false } : null;
+    }
+    const href = safeHref(cta.href);
+    return href ? { label: CTA_LABELS[cta.action], href, external: true } : null;
+  }
+  var PANEL_REVIEWS = 3;
   function resolveCount(requested, fallback) {
     const n = typeof requested === "number" ? requested : requested != null && /^\d{1,2}$/.test(requested) ? Number(requested) : NaN;
     return Number.isInteger(n) && n >= WIDGET_MIN_REVIEWS && n <= WIDGET_MAX_REVIEWS ? n : fallback;
@@ -118,7 +142,22 @@
     if (total == null) return null;
     return `${total.toLocaleString(locale)} ${google ? "Google " : ""}${total === 1 ? "review" : "reviews"}`;
   }
-  function header(p, locale, nav) {
+  function newestReviewDate(reviews, now) {
+    let best = null;
+    let iso = null;
+    for (const r of reviews) {
+      const t = r.publishedAt ? Date.parse(r.publishedAt) : NaN;
+      if (!Number.isFinite(t) || t > now.getTime() + 864e5) continue;
+      if (best === null || t > best) [best, iso] = [t, r.publishedAt];
+    }
+    return iso;
+  }
+  function freshness(reviews, now, locale) {
+    const iso = newestReviewDate(reviews, now);
+    const when = iso ? relativeDate(iso, new Date(Math.max(now.getTime(), Date.parse(iso))), locale) : null;
+    return iso && when ? h("p", { class: "lv-fresh" }, "Newest review: ", h("time", { datetime: iso }, when)) : null;
+  }
+  function header(p, locale, nav, fresh = null) {
     const { average, total } = p.rating;
     const href = safeHref(p.links.googleReviews);
     const count = reviewCountText(total, locale);
@@ -134,8 +173,9 @@
           { class: "lv-score" },
           average != null ? h("strong", { class: "lv-average" }, formatAverage(average, locale)) : null,
           average != null ? stars(average, `Rated ${formatAverage(average, locale)} out of 5 on Google`, "lg") : null,
-          count ? href ? h("a", { class: "lv-total", href, ...EXTERNAL }, count) : h("span", { class: "lv-total" }, count) : null
-        )
+          count ? href ? h("a", { class: "lv-total", href, ...GOOGLE }, count) : h("span", { class: "lv-total" }, count) : null
+        ),
+        fresh
       ),
       nav
     );
@@ -164,6 +204,16 @@
       r.ownerReply ? h("div", { class: "lv-reply" }, h("span", { class: "lv-reply-label" }, "Response from the owner"), h("p", { class: "lv-reply-text" }, r.ownerReply.text)) : null
     );
   }
+  function dots(n) {
+    return h(
+      "div",
+      { class: "lv-dots", role: "group", "aria-label": "Choose a review" },
+      ...Array.from(
+        { length: n },
+        (_, i) => h("button", { class: "lv-dot", type: "button", "data-action": "go", "data-index": String(i), "aria-label": `Review ${i + 1} of ${n}`, ...i === 0 ? { "aria-current": "true" } : {} })
+      )
+    );
+  }
   function creditHref(requested) {
     const href = safeHref(requested);
     if (href) {
@@ -180,19 +230,22 @@
     const write = safeHref(p.links.writeReview);
     const parts = [
       compact ? null : h("span", { class: "lv-attribution" }, "Reviews from Google"),
-      !compact && all ? h("a", { class: "lv-link", href: all, ...EXTERNAL }, "See all reviews on Google") : null,
-      write ? h("a", { class: compact ? "lv-link lv-link-quiet" : "lv-link", href: write, ...EXTERNAL }, "Write a review") : null,
+      !compact && all ? h("a", { class: "lv-link", href: all, ...GOOGLE }, "See all reviews on Google") : null,
+      write ? h("a", { class: compact ? "lv-link lv-link-quiet" : "lv-link", href: write, ...GOOGLE }, "Write a review") : null,
       withCredit ? credit(p) : null
     ];
     return parts.some(Boolean) ? h("footer", { class: "lv-footer" }, ...parts) : null;
   }
-  function shell(p, layout, body, withCredit, extraClass = "") {
+  function closeButton() {
+    return h("button", { class: "lv-close", type: "button", "data-action": "close", "aria-label": "Hide Google rating" }, "×");
+  }
+  function shell(p, layout, body, withCredit, extraClass = "", float = null) {
     const theme = p.appearance.theme;
     return {
       tag: "section",
-      attrs: { class: `lv-widget lv-${layout} lv-${theme}${extraClass}`, "aria-label": `Google reviews for ${p.business.name}` },
+      attrs: { class: `lv-widget lv-${layout} lv-${theme}${extraClass}${float ? ` lv-float lv-float-${float}` : ""}`, "aria-label": `Google reviews for ${p.business.name}` },
       style: { "--lv-accent": readableAccent(p.appearance.accentColor, theme), "--lv-radius": `${p.appearance.cornerRadius}px` },
-      children: [...body, layout === "rating" ? withCredit ? creditOnly(p) : null : footer(p, layout === "badge", withCredit)]
+      children: [...float ? [closeButton()] : [], ...body, layout === "rating" ? withCredit ? creditOnly(p) : null : footer(p, layout === "badge", withCredit)]
     };
   }
   function badge(p, locale) {
@@ -211,7 +264,7 @@
           "div",
           { class: "lv-badge-meta" },
           average != null ? stars(average, `Rated ${formatAverage(average, locale)} out of 5 on Google`, "lg") : null,
-          count ? href ? h("a", { class: "lv-total", href, ...EXTERNAL }, count) : h("span", { class: "lv-total" }, count) : null
+          count ? href ? h("a", { class: "lv-total", href, ...GOOGLE }, count) : h("span", { class: "lv-total" }, count) : null
         )
       )
     );
@@ -219,7 +272,34 @@
   function creditOnly(p) {
     return h("footer", { class: "lv-footer" }, credit(p));
   }
-  function rating(p, opts) {
+  function panelToggle(cls, label, parts) {
+    return h("button", { class: cls, type: "button", "data-action": "panel", "aria-expanded": "false", "aria-controls": "lv-panel", "aria-label": `${label}. Show recent reviews.` }, ...parts);
+  }
+  function reviewPanel(p, now, locale) {
+    const reviews = p.reviews.slice(0, PANEL_REVIEWS);
+    const all = safeHref(p.links.googleReviews);
+    const write = safeHref(p.links.writeReview);
+    const cta = ctaLink(p.cta);
+    return h(
+      "div",
+      { class: "lv-panel", id: "lv-panel", role: "region", "aria-label": "Recent Google reviews", hidden: "" },
+      h("p", { class: "lv-panel-title" }, "Recent Google reviews"),
+      reviews.length > 0 ? h("ul", { class: "lv-panel-list", role: "list" }, ...reviews.map((r, i) => h("li", { class: "lv-cell" }, card(r, i, now, locale)))) : h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one."),
+      // The actions stay pinned to the panel's bottom edge while the reviews scroll (small screens).
+      cta || all || write ? h(
+        "div",
+        { class: "lv-panel-foot" },
+        cta ? h("a", { class: "lv-cta", href: cta.href, ...cta.external ? EXTERNAL : {}, "data-count": "cta" }, cta.label) : null,
+        all || write ? h(
+          "div",
+          { class: "lv-panel-links" },
+          all ? h("a", { class: "lv-link", href: all, ...GOOGLE }, "See all reviews on Google") : null,
+          write ? h("a", { class: "lv-link", href: write, ...GOOGLE }, "Write a review") : null
+        ) : null
+      ) : null
+    );
+  }
+  function rating(p, opts, panel = false) {
     const { average, total } = p.rating;
     const href = ratingHref(p, opts.link);
     const avg = average != null ? formatAverage(average, opts.locale) : null;
@@ -231,7 +311,8 @@
       average != null ? { ...stars(average, label, "lg"), attrs: { class: "lv-stars lv-stars-lg", "aria-hidden": "true" } } : null,
       count ? h("span", { class: "lv-rating-count", "aria-hidden": "true" }, count) : avg ? null : h("span", { class: "lv-rating-count", "aria-hidden": "true" }, "See our reviews")
     ];
-    return href ? h("a", { class: "lv-rating-body", href, ...EXTERNAL, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts) : h("div", { class: "lv-rating-body", role: "img", "aria-label": label }, ...parts);
+    if (panel) return panelToggle("lv-rating-body", label, parts);
+    return href ? h("a", { class: "lv-rating-body", href, ...GOOGLE, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts) : h("div", { class: "lv-rating-body", role: "img", "aria-label": label }, ...parts);
   }
   function resolveRatingStyle(requested) {
     return RATING_STYLES.includes(requested) ? requested : "compact";
@@ -244,7 +325,7 @@
     if (shown >= 3.5) return "Good";
     return null;
   }
-  function spotlight(p, opts) {
+  function spotlight(p, opts, panel = false) {
     const { average, total } = p.rating;
     const href = ratingHref(p, opts.link);
     const avg = average != null ? formatAverage(average, opts.locale) : null;
@@ -258,7 +339,8 @@
       h("span", { class: "lv-spot-count", ...hide }, [word && avg ? `${avg} out of 5` : null, reviews ? `Based on ${reviews}` : avg ? null : "See them on Google"].filter(Boolean).join(" · ")),
       h("span", { class: "lv-spot-source", ...hide }, "Google reviews")
     ];
-    return href ? h("a", { class: "lv-spot-body", href, ...EXTERNAL, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts) : h("div", { class: "lv-spot-body", role: "img", "aria-label": label }, ...parts);
+    if (panel) return panelToggle("lv-spot-body", label, parts);
+    return href ? h("a", { class: "lv-spot-body", href, ...GOOGLE, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts) : h("div", { class: "lv-spot-body", role: "img", "aria-label": label }, ...parts);
   }
   function buildWidget(p, opts = {}) {
     var _a;
@@ -267,9 +349,12 @@
     const count = resolveCount(opts.count, p.appearance.reviewCount);
     const reviews = p.reviews.slice(0, count);
     const withCredit = opts.credit === true;
-    if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale)], withCredit);
+    const float = resolveFloat(opts.float, layout);
+    if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale)], withCredit, "", float);
     if (layout === "rating") {
-      return resolveRatingStyle(opts.style) === "spotlight" ? shell(p, "rating", [spotlight(p, opts)], withCredit, " lv-spotlight") : shell(p, "rating", [rating(p, opts)], withCredit);
+      const panel = resolvePanel(opts.panel, layout, float) !== null;
+      const body = [panel ? reviewPanel(p, now, opts.locale) : null, resolveRatingStyle(opts.style) === "spotlight" ? spotlight(p, opts, panel) : rating(p, opts, panel)];
+      return shell(p, "rating", panel ? body : body.slice(1), withCredit, resolveRatingStyle(opts.style) === "spotlight" ? " lv-spotlight" : "", float);
     }
     const carousel = layout === "carousel" && reviews.length > 0;
     const nav = carousel ? h(
@@ -278,7 +363,7 @@
       h("button", { class: "lv-nav lv-prev", type: "button", "data-action": "prev", "aria-label": "Previous reviews" }, "‹"),
       h("button", { class: "lv-nav lv-next", type: "button", "data-action": "next", "aria-label": "Next reviews" }, "›")
     ) : null;
-    const head = header(p, opts.locale, nav);
+    const head = header(p, opts.locale, nav, freshness(reviews, now, opts.locale));
     if (reviews.length === 0) {
       return shell(p, layout, [head, h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one.")], withCredit);
     }
@@ -294,7 +379,8 @@
         h(
           "div",
           { class: "lv-carousel", role: "region", "aria-roledescription": "carousel", "aria-label": "Google reviews" },
-          h("ul", { class: "lv-track", role: "list", tabindex: "0", "aria-label": "Reviews, use arrow keys to scroll" }, ...items)
+          h("ul", { class: "lv-track", role: "list", tabindex: "0", "aria-label": "Reviews, use arrow keys to scroll" }, ...items),
+          reviews.length > 1 ? dots(reviews.length) : null
         )
       ],
       withCredit
@@ -329,8 +415,9 @@ p{margin:0}
 .lv-score{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
 .lv-average{font-size:2.125em;line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .lv-total{font-size:.9375em;color:var(--lv-muted)}
+.lv-fresh{font-size:.8125em;color:var(--lv-muted)}
 a.lv-total{color:var(--lv-accent);font-weight:500}
-.lv-stars{position:relative;display:inline-block;line-height:1;letter-spacing:2px;white-space:nowrap}
+.lv-stars{position:relative;display:inline-block;width:max-content;align-self:flex-start;justify-self:start;line-height:1;letter-spacing:2px;white-space:nowrap}
 .lv-stars-sm{font-size:.95em}
 .lv-stars-lg{font-size:1.25em}
 .lv-stars-track{color:var(--lv-star-off)}
@@ -363,6 +450,11 @@ a.lv-total{color:var(--lv-accent);font-weight:500}
 @container (min-width:560px){.lv-grid-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (min-width:900px){.lv-grid-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}}
 .lv-carousel{position:relative}
+.lv-dots{display:none;justify-content:center;flex-wrap:wrap;gap:0;margin-top:2px}
+.lv-dot{width:24px;height:24px;padding:0;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.lv-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--lv-line)}
+.lv-dot[aria-current="true"]::before{background:var(--lv-accent);transform:scale(1.25)}
+@container (max-width:559px){.lv-dots{display:flex}}
 .lv-track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:2px 2px 14px;scrollbar-width:thin;scrollbar-color:var(--lv-line) transparent;overscroll-behavior-x:contain}
 .lv-slide{flex:0 0 88%;scroll-snap-align:start;display:flex}
 .lv-slide>.lv-card{width:100%}
@@ -407,8 +499,34 @@ a.lv-rating-body:focus-visible{border-radius:999px}
 .lv-loading{display:grid;gap:16px}
 @container (min-width:560px){.lv-loading:not(.lv-badge){grid-template-columns:repeat(3,minmax(0,1fr))}.lv-loading .lv-summary{grid-column:1/-1}}
 @keyframes lv-pulse{50%{opacity:.55}}
+.lv-widget[hidden]{display:none!important}
+.lv-float{position:fixed;z-index:2147483000;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(460px,calc(100% - 32px));margin:0;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.lv-float-right{right:16px;align-items:flex-end}
+.lv-float-left{left:16px;align-items:flex-start}
+.lv-float>*{pointer-events:auto}
+.lv-float .lv-rating-body,.lv-float .lv-badge-body{box-shadow:0 2px 12px rgba(20,24,30,.16)}
+.lv-float .lv-footer{margin-top:0;padding:2px 10px;border-radius:999px;border:1px solid var(--lv-line);background:var(--lv-card)}
+.lv-close{width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--lv-line);background:var(--lv-card);color:var(--lv-muted);font:inherit;font-size:20px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.lv-close:hover{color:var(--lv-fg);border-color:var(--lv-accent)}
+@media (max-width:480px){.lv-float{bottom:calc(12px + env(safe-area-inset-bottom,0px));width:calc(100% - 24px)}.lv-float-right{right:12px}.lv-float-left{left:12px}.lv-float .lv-rating-source{display:none}.lv-float .lv-rating-body{padding:8px 14px}.lv-float .lv-spot-body{width:auto;padding:14px 20px 12px}.lv-float .lv-spot-word{font-size:1.25em}.lv-float .lv-spot-stars{font-size:1.25em}}
+@media print{.lv-float{display:none}}
+button.lv-rating-body,button.lv-spot-body{font:inherit;cursor:pointer;margin:0;text-align:center}
+button.lv-spot-body{border:0}
+button.lv-rating-body:hover{border-color:var(--lv-accent)}
+button.lv-rating-body:hover .lv-rating-count,button.lv-spot-body:hover .lv-spot-count{text-decoration:underline}
+.lv-panel{width:min(100%,380px);max-height:min(62vh,540px);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:14px;text-align:left;background:var(--lv-card);color:var(--lv-fg);border:1px solid var(--lv-line);border-radius:var(--r);box-shadow:0 2px 12px rgba(20,24,30,.16)}
+.lv-panel[hidden]{display:none}
+.lv-panel-title{font-size:.9375em;font-weight:700}
+.lv-panel-list{display:grid;gap:10px}
+.lv-panel .lv-card{padding:14px;box-shadow:none;background:var(--lv-soft);border-color:transparent}
+.lv-panel .lv-avatar{width:32px;height:32px}
+.lv-panel-foot{position:sticky;bottom:-14px;margin:0 -14px -14px;padding:10px 14px 12px;display:grid;gap:8px;background:var(--lv-card);border-top:1px solid var(--lv-line)}
+.lv-panel-links{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.875em}
+.lv-cta{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--lv-accent);color:#ffffff;font-weight:600}
+.lv-dark .lv-cta{color:#17191c}
+a.lv-cta:hover{text-decoration:none;filter:brightness(1.08)}
 @media (prefers-reduced-motion:reduce){.lv-track{scroll-behavior:auto}.lv-skeleton{animation:none}}
-@media (forced-colors:active){.lv-stars-fill{color:CanvasText}.lv-spot-body{border:1px solid CanvasText}.lv-card,.lv-badge-body,.lv-rating-body,.lv-nav{border-color:CanvasText}.lv-avatar{forced-color-adjust:none}}
+@media (forced-colors:active){.lv-stars-fill{color:CanvasText}.lv-spot-body{border:1px solid CanvasText}.lv-card,.lv-badge-body,.lv-rating-body,.lv-nav,.lv-close,.lv-panel{border-color:CanvasText}.lv-cta{border:1px solid CanvasText}.lv-avatar{forced-color-adjust:none}.lv-dot::before{forced-color-adjust:none;background:GrayText}.lv-dot[aria-current="true"]::before{background:CanvasText}}
 `;
 
   // lib/widget/renderer/build-flags-wordpress.ts
@@ -463,38 +581,133 @@ a.lv-rating-body:focus-visible{border-radius:999px}
   function wire(root) {
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     root.addEventListener("click", (e) => {
-      var _a, _b, _c, _d;
-      const target = (_b = (_a = e.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, "[data-action]");
+      var _a, _b, _c, _d, _e, _f, _g;
+      const counted = (_b = (_a = e.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, "a[data-count]");
+      const count = counters.get(root);
+      if (counted && count) count(counted.getAttribute("data-count") === "cta" ? "cta_click" : "review_click");
+      const target = (_d = (_c = e.target) == null ? void 0 : _c.closest) == null ? void 0 : _d.call(_c, "[data-action]");
       if (!target) return;
       const action = target.getAttribute("data-action");
+      if (action === "panel") {
+        togglePanel(target);
+        return;
+      }
+      if (action === "close") {
+        (_e = target.closest(".lv-widget")) == null ? void 0 : _e.setAttribute("hidden", "");
+        return;
+      }
       if (action === "more") {
         const card2 = target.closest(".lv-card");
-        const open = (_c = card2 == null ? void 0 : card2.classList.toggle("lv-open")) != null ? _c : false;
+        const open = (_f = card2 == null ? void 0 : card2.classList.toggle("lv-open")) != null ? _f : false;
         target.setAttribute("aria-expanded", String(open));
         target.textContent = open ? "Show less" : "Read more";
         return;
       }
-      const track = (_d = target.closest(".lv-widget")) == null ? void 0 : _d.querySelector(".lv-track");
+      const track = (_g = target.closest(".lv-widget")) == null ? void 0 : _g.querySelector(".lv-track");
+      if (track && action === "go") {
+        const slide = track.children[Number(target.getAttribute("data-index"))];
+        if (slide) track.scrollTo({ left: slide.offsetLeft - track.offsetLeft, behavior: reduced ? "auto" : "smooth" });
+        return;
+      }
       if (track && (action === "prev" || action === "next")) {
         track.scrollBy({ left: (action === "next" ? 1 : -1) * track.clientWidth * 0.9, behavior: reduced ? "auto" : "smooth" });
       }
     });
+    let frame = 0;
+    root.addEventListener(
+      "scroll",
+      (e) => {
+        var _a;
+        const track = e.target;
+        if (!((_a = track == null ? void 0 : track.classList) == null ? void 0 : _a.contains("lv-track")) || frame) return;
+        frame = requestAnimationFrame(() => {
+          var _a2;
+          frame = 0;
+          const slides = Array.from(track.children);
+          if (slides.length === 0) return;
+          const x = track.scrollLeft;
+          let current = 0;
+          slides.forEach((s, i) => {
+            if (Math.abs(s.offsetLeft - track.offsetLeft - x) < Math.abs(slides[current].offsetLeft - track.offsetLeft - x)) current = i;
+          });
+          (_a2 = track.parentElement) == null ? void 0 : _a2.querySelectorAll(".lv-dot").forEach((d, i) => i === current ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current"));
+        });
+      },
+      { capture: true, passive: true }
+    );
     root.addEventListener("keydown", (e) => {
       var _a, _b;
       const ev = e;
+      if (ev.key === "Escape") {
+        const toggle = root.querySelector('[data-action="panel"][aria-expanded="true"]');
+        if (toggle) {
+          togglePanel(toggle);
+          toggle.focus();
+        }
+        return;
+      }
       const track = (_b = (_a = ev.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, ".lv-track");
       if (!track || ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
       ev.preventDefault();
       track.scrollBy({ left: (ev.key === "ArrowRight" ? 1 : -1) * track.clientWidth * 0.9, behavior: reduced ? "auto" : "smooth" });
     });
   }
+  function togglePanel(toggle) {
+    const widget = toggle.closest(".lv-widget");
+    const panel = widget == null ? void 0 : widget.querySelector(".lv-panel");
+    if (!widget || !panel) return;
+    const open = panel.hasAttribute("hidden");
+    if (open) panel.removeAttribute("hidden");
+    else panel.setAttribute("hidden", "");
+    toggle.setAttribute("aria-expanded", String(open));
+    widget.classList.toggle("lv-panel-open", open);
+  }
   function creditFrom(attr) {
     return attr === "on" ? true : attr === "off" ? false : CREDIT_DEFAULT;
   }
   function optionsFrom(host) {
-    return { layout: host.getAttribute("data-layout"), count: host.getAttribute("data-count"), link: host.getAttribute("data-link"), style: host.getAttribute("data-style"), credit: creditFrom(host.getAttribute("data-credit")) };
+    return { layout: host.getAttribute("data-layout"), count: host.getAttribute("data-count"), link: host.getAttribute("data-link"), style: host.getAttribute("data-style"), float: host.getAttribute("data-float"), panel: host.getAttribute("data-panel"), credit: creditFrom(host.getAttribute("data-credit")) };
   }
   var wired = /* @__PURE__ */ new WeakSet();
+  var IMPRESSION_RATIO = 0.5;
+  var IMPRESSION_MS = 1e3;
+  var counters = /* @__PURE__ */ new WeakMap();
+  function countsFrom(attr) {
+    return attr === "on";
+  }
+  function sendCount(url, kind, fetchImpl = fetch) {
+    try {
+      void fetchImpl(url, { method: "POST", body: kind, keepalive: true, credentials: "omit", referrerPolicy: "no-referrer", mode: "cors" }).catch(() => {
+      });
+    } catch {
+    }
+  }
+  function startCounting(root, url, fetchImpl) {
+    const send = (kind) => sendCount(url, kind, fetchImpl);
+    counters.set(root, send);
+    send("load");
+    const widget = root.querySelector(".lv-widget");
+    if (!widget || typeof IntersectionObserver === "undefined") return;
+    let timer;
+    let counted = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((e) => e.isIntersecting && e.intersectionRatio >= IMPRESSION_RATIO);
+        if (visible && !timer && !counted) {
+          timer = setTimeout(() => {
+            counted = true;
+            io.disconnect();
+            send("impression");
+          }, IMPRESSION_MS);
+        } else if (!visible && timer) {
+          clearTimeout(timer);
+          timer = void 0;
+        }
+      },
+      { threshold: [0, IMPRESSION_RATIO] }
+    );
+    io.observe(widget);
+  }
   function render(host, payload, opts = {}) {
     const root = attachRoot(host);
     if (!root) return;
@@ -512,7 +725,8 @@ a.lv-rating-body:focus-visible{border-radius:999px}
     const opts = optionsFrom(host);
     const root = attachRoot(host);
     if (!root) return;
-    paint(root, buildLoading(resolveLayout(opts.layout, "carousel")));
+    const layout = resolveLayout(opts.layout, "carousel");
+    paint(root, resolveFloat(opts.float, layout) ? null : buildLoading(layout));
     let payload = null;
     if (/^[A-Za-z0-9_-]{32}$/.test(key)) {
       const count = opts.count && /^(?:[3-9]|1[0-2])$/.test(String(opts.count)) ? `?count=${opts.count}` : "";
@@ -524,6 +738,9 @@ a.lv-rating-body:focus-visible{border-radius:999px}
       }
     }
     render(host, payload, opts);
+    if (countsFrom(host.getAttribute("data-counts")) && payload && payload.v === WIDGET_CONTRACT_VERSION && payload.status === "ok" && host.shadowRoot) {
+      startCounting(host.shadowRoot, `${apiOrigin(host.getAttribute("data-laudvi-api"))}/api/widget/v1/${key}/count`, fetchImpl);
+    }
   }
   function mountAll(scope = document) {
     var _a;
@@ -541,7 +758,7 @@ a.lv-rating-body:focus-visible{border-radius:999px}
   }
 
   // lib/widget/renderer/version.ts
-  var RENDERER_VERSION = "1.5.0";
+  var RENDERER_VERSION = "1.10.0";
 
   // lib/widget/renderer/entry.ts
   var w = window;

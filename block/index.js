@@ -34,11 +34,59 @@
 								{ label: __( 'Badge', 'laudvi-reviews' ), value: 'badge' },
 								{ label: __( 'Carousel', 'laudvi-reviews' ), value: 'carousel' },
 								{ label: __( 'Grid', 'laudvi-reviews' ), value: 'grid' },
+								{ label: __( 'Rating badge (rating, stars and count)', 'laudvi-reviews' ), value: 'rating' },
 							],
 							onChange: function ( v ) {
 								props.setAttributes( { layout: v } );
 							},
 						} ),
+						'rating' === a.layout &&
+							el( components.SelectControl, {
+								label: __( 'Rating badge style', 'laudvi-reviews' ),
+								value: a.style || '',
+								options: [
+									{ label: __( 'Compact line', 'laudvi-reviews' ), value: '' },
+									{ label: __( 'Spotlight card', 'laudvi-reviews' ), value: 'spotlight' },
+								],
+								onChange: function ( v ) {
+									props.setAttributes( { style: v } );
+								},
+							} ),
+						'rating' === a.layout &&
+							el( components.SelectControl, {
+								label: __( 'When someone clicks it, open', 'laudvi-reviews' ),
+								value: a.link || '',
+								options: [
+									{ label: __( 'Your reviews on Google', 'laudvi-reviews' ), value: '' },
+									{ label: __( 'The page to leave a Google review', 'laudvi-reviews' ), value: 'write' },
+								],
+								onChange: function ( v ) {
+									props.setAttributes( { link: v } );
+								},
+							} ),
+						( 'rating' === a.layout || 'badge' === a.layout ) &&
+							el( components.SelectControl, {
+								label: __( 'Where it appears', 'laudvi-reviews' ),
+								help: __( 'Floating keeps it in a bottom corner of the screen as visitors scroll. Visitors can hide it for the page they are on.', 'laudvi-reviews' ),
+								value: a.float || '',
+								options: [
+									{ label: __( 'Here, where the block is', 'laudvi-reviews' ), value: '' },
+									{ label: __( 'Floating, bottom right', 'laudvi-reviews' ), value: 'right' },
+									{ label: __( 'Floating, bottom left', 'laudvi-reviews' ), value: 'left' },
+								],
+								onChange: function ( v ) {
+									props.setAttributes( { float: v } );
+								},
+							} ),
+						'rating' === a.layout &&
+							a.float &&
+							el( components.CheckboxControl, {
+								label: __( 'Visitors can tap it to see your 3 newest Google reviews', 'laudvi-reviews' ),
+								checked: !! a.panel,
+								onChange: function ( v ) {
+									props.setAttributes( { panel: !! v } );
+								},
+							} ),
 						el( components.RangeControl, {
 							label: __( 'Number of reviews', 'laudvi-reviews' ),
 							help: __( 'Leave unset to use your Laudvi default.', 'laudvi-reviews' ),

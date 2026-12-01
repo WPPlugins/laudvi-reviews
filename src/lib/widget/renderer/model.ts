@@ -3,14 +3,16 @@
 // network, so every layout, state and safeguard is unit-tested in Node. Review data only ever
 // becomes text children; links pass safeHref.
 
-import { EMBED_LAYOUTS, LAUDVI_CREDIT_TEXT, LAUDVI_CREDIT_URL, RATING_LINK_TARGETS, RATING_STYLES, WIDGET_MAX_REVIEWS, WIDGET_MIN_REVIEWS, type EmbedLayout, type RatingLinkTarget, type RatingStyle, type WidgetPayloadOk, type WidgetReview } from "../contract";
-import { h, safeHref, type VNode } from "./vdom";
+import { CTA_ACTIONS, CTA_LABELS, EMBED_LAYOUTS, FLOAT_POSITIONS, PANEL_MODES, LAUDVI_CREDIT_TEXT, LAUDVI_CREDIT_URL, RATING_LINK_TARGETS, RATING_STYLES, WIDGET_MAX_REVIEWS, WIDGET_MIN_REVIEWS, type EmbedLayout, type FloatPosition, type PanelMode, type WidgetCta, type RatingLinkTarget, type RatingStyle, type WidgetPayloadOk, type WidgetReview } from "../contract";
+import { h, safeHref, safeTelHref, type VNode } from "./vdom";
 
 export type RenderOptions = {
   layout?: string | null; // per-embed override (data-layout, block / shortcode attribute)
   count?: number | string | null; // per-embed override, 3–12
   link?: string | null; // compact rating badge destination (data-link): a RATING_LINK_TARGETS key
   style?: string | null; // rating layout style (data-style): a RATING_STYLES key
+  float?: string | null; // floating corner (data-float): a FLOAT_POSITIONS key; badge and rating only
+  panel?: string | null; // data-panel: "reviews" lets a FLOATING rating badge open recent reviews
   // LAUDVI-WP: show the "Powered by Laudvi.com" link. Opt-in here: only `true` shows it. Each
   // distribution decides the default for a placeholder without data-credit (build-flags*.ts).
   credit?: boolean;
@@ -24,6 +26,9 @@ const DEFAULT_ACCENT = { light: "#1d5fd1", dark: "#8fb8ff" } as const;
 const LONG_TEXT = 220;
 const AVATAR_TONES = 6;
 const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
+// SHOWCASE-005D: which links a counting embed (data-counts="on") may count: Google links and the
+// owner's contact button. Only these fixed markers; the credit and everything else are never counted.
+const GOOGLE = { ...EXTERNAL, "data-count": "review" } as const;
 
 export function resolveLayout(requested: string | null | undefined, fallback: EmbedLayout): EmbedLayout {
   return EMBED_LAYOUTS.includes(requested as EmbedLayout) ? (requested as EmbedLayout) : fallback;
@@ -36,6 +41,32 @@ export function ratingHref(p: WidgetPayloadOk, requested: string | null | undefi
   const byKey: Record<RatingLinkTarget, string | null> = { reviews: safeHref(p.links.googleReviews), write: safeHref(p.links.writeReview) };
   return byKey[key] ?? byKey.reviews ?? byKey.write;
 }
+
+// The corner a widget floats in, or null when it stays where it was placed: only the compact
+// layouts float (a carousel or grid pinned over the page would hide the merchant's content).
+export function resolveFloat(requested: string | null | undefined, layout: EmbedLayout): FloatPosition | null {
+  return (layout === "badge" || layout === "rating") && FLOAT_POSITIONS.includes(requested as FloatPosition) ? (requested as FloatPosition) : null;
+}
+
+// The review panel: only for a floating rating badge that asks for it (data-panel="reviews").
+// Every other embed, including floating badges without the attribute, behaves exactly as before.
+export function resolvePanel(requested: string | null | undefined, layout: EmbedLayout, float: FloatPosition | null): PanelMode | null {
+  return layout === "rating" && float !== null && PANEL_MODES.includes(requested as PanelMode) ? (requested as PanelMode) : null;
+}
+
+// The owner's contact button (068), when the payload has a valid one: fixed words per action, a
+// tel: number for "call", an https link otherwise. Anything else shows no button.
+export function ctaLink(cta: WidgetCta | null | undefined): { label: string; href: string; external: boolean } | null {
+  if (!cta || !CTA_ACTIONS.includes(cta.action)) return null;
+  if (cta.action === "call") {
+    const tel = safeTelHref(cta.href);
+    return tel ? { label: CTA_LABELS.call, href: tel, external: false } : null;
+  }
+  const href = safeHref(cta.href);
+  return href ? { label: CTA_LABELS[cta.action], href, external: true } : null;
+}
+
+export const PANEL_REVIEWS = 3;
 
 export function resolveCount(requested: number | string | null | undefined, fallback: number): number {
   const n = typeof requested === "number" ? requested : requested != null && /^\d{1,2}$/.test(requested) ? Number(requested) : NaN;
@@ -95,8 +126,29 @@ function reviewCountText(total: number | null, locale?: string, google = false):
   return `${total.toLocaleString(locale)} ${google ? "Google " : ""}${total === 1 ? "review" : "reviews"}`;
 }
 
-// Carousel / grid header: the source label, Google's rating, the review count (linked to Google).
-function header(p: WidgetPayloadOk, locale: string | undefined, nav: VNode | null): VNode {
+// SHOWCASE-003 — freshness: the date of the newest review shown, from Google's own review dates
+// (never the sync time, so it can't claim "updated today" when nothing new arrived). A date more
+// than a day in the future is treated as unreliable and skipped; with no usable date, no line.
+export function newestReviewDate(reviews: WidgetReview[], now: Date): string | null {
+  let best: number | null = null;
+  let iso: string | null = null;
+  for (const r of reviews) {
+    const t = r.publishedAt ? Date.parse(r.publishedAt) : NaN;
+    if (!Number.isFinite(t) || t > now.getTime() + 86_400_000) continue;
+    if (best === null || t > best) [best, iso] = [t, r.publishedAt];
+  }
+  return iso;
+}
+
+function freshness(reviews: WidgetReview[], now: Date, locale?: string): VNode | null {
+  const iso = newestReviewDate(reviews, now);
+  const when = iso ? relativeDate(iso, new Date(Math.max(now.getTime(), Date.parse(iso))), locale) : null;
+  return iso && when ? h("p", { class: "lv-fresh" }, "Newest review: ", h("time", { datetime: iso }, when)) : null;
+}
+
+// Carousel / grid header: the source label, Google's rating, the review count (linked to Google),
+// and how recent the newest review shown is.
+function header(p: WidgetPayloadOk, locale: string | undefined, nav: VNode | null, fresh: VNode | null = null): VNode {
   const { average, total } = p.rating;
   const href = safeHref(p.links.googleReviews);
   const count = reviewCountText(total, locale);
@@ -112,8 +164,9 @@ function header(p: WidgetPayloadOk, locale: string | undefined, nav: VNode | nul
         { class: "lv-score" },
         average != null ? h("strong", { class: "lv-average" }, formatAverage(average, locale)) : null,
         average != null ? stars(average, `Rated ${formatAverage(average, locale)} out of 5 on Google`, "lg") : null,
-        count ? (href ? h("a", { class: "lv-total", href, ...EXTERNAL }, count) : h("span", { class: "lv-total" }, count)) : null,
+        count ? (href ? h("a", { class: "lv-total", href, ...GOOGLE }, count) : h("span", { class: "lv-total" }, count)) : null,
       ),
+      fresh,
     ),
     nav,
   );
@@ -145,6 +198,19 @@ function card(r: WidgetReview, i: number, now: Date, locale?: string): VNode {
   );
 }
 
+// SHOWCASE-004 — position dots for the carousel, one per review. Shown only where one review fills
+// the view (narrow containers, where the arrow buttons are hidden), so a dot is exactly one page.
+// mount.ts scrolls to a review on click and keeps aria-current on the review in view.
+function dots(n: number): VNode {
+  return h(
+    "div",
+    { class: "lv-dots", role: "group", "aria-label": "Choose a review" },
+    ...Array.from({ length: n }, (_, i) =>
+      h("button", { class: "lv-dot", type: "button", "data-action": "go", "data-index": String(i), "aria-label": `Review ${i + 1} of ${n}`, ...(i === 0 ? { "aria-current": "true" } : {}) }),
+    ),
+  );
+}
+
 // The credit's link: the server's choice when it is an https laudvi.com address (e.g. a
 // future Review Showcase landing page), otherwise the Laudvi home page. Never another site.
 export function creditHref(requested: string | null | undefined): string {
@@ -168,20 +234,26 @@ function footer(p: WidgetPayloadOk, compact: boolean, withCredit: boolean): VNod
   const write = safeHref(p.links.writeReview);
   const parts = [
     compact ? null : h("span", { class: "lv-attribution" }, "Reviews from Google"),
-    !compact && all ? h("a", { class: "lv-link", href: all, ...EXTERNAL }, "See all reviews on Google") : null,
-    write ? h("a", { class: compact ? "lv-link lv-link-quiet" : "lv-link", href: write, ...EXTERNAL }, "Write a review") : null,
+    !compact && all ? h("a", { class: "lv-link", href: all, ...GOOGLE }, "See all reviews on Google") : null,
+    write ? h("a", { class: compact ? "lv-link lv-link-quiet" : "lv-link", href: write, ...GOOGLE }, "Write a review") : null,
     withCredit ? credit(p) : null,
   ];
   return parts.some(Boolean) ? h("footer", { class: "lv-footer" }, ...parts) : null; // no empty footer (badge without links)
 }
 
-function shell(p: WidgetPayloadOk, layout: EmbedLayout, body: Array<VNode | null>, withCredit: boolean, extraClass = ""): VNode {
+// The floating widget's hide button: hides it for this page view only (no cookie or storage, so it
+// shows again on the next page). It sits above the badge, never over its link.
+function closeButton(): VNode {
+  return h("button", { class: "lv-close", type: "button", "data-action": "close", "aria-label": "Hide Google rating" }, "×");
+}
+
+function shell(p: WidgetPayloadOk, layout: EmbedLayout, body: Array<VNode | null>, withCredit: boolean, extraClass = "", float: FloatPosition | null = null): VNode {
   const theme = p.appearance.theme;
   return {
     tag: "section",
-    attrs: { class: `lv-widget lv-${layout} lv-${theme}${extraClass}`, "aria-label": `Google reviews for ${p.business.name}` },
+    attrs: { class: `lv-widget lv-${layout} lv-${theme}${extraClass}${float ? ` lv-float lv-float-${float}` : ""}`, "aria-label": `Google reviews for ${p.business.name}` },
     style: { "--lv-accent": readableAccent(p.appearance.accentColor, theme), "--lv-radius": `${p.appearance.cornerRadius}px` },
-    children: [...body, layout === "rating" ? (withCredit ? creditOnly(p) : null) : footer(p, layout === "badge", withCredit)],
+    children: [...(float ? [closeButton()] : []), ...body, layout === "rating" ? (withCredit ? creditOnly(p) : null) : footer(p, layout === "badge", withCredit)],
   };
 }
 
@@ -202,7 +274,7 @@ function badge(p: WidgetPayloadOk, locale?: string): VNode {
         "div",
         { class: "lv-badge-meta" },
         average != null ? stars(average, `Rated ${formatAverage(average, locale)} out of 5 on Google`, "lg") : null,
-        count ? (href ? h("a", { class: "lv-total", href, ...EXTERNAL }, count) : h("span", { class: "lv-total" }, count)) : null,
+        count ? (href ? h("a", { class: "lv-total", href, ...GOOGLE }, count) : h("span", { class: "lv-total" }, count)) : null,
       ),
     ),
   );
@@ -216,7 +288,45 @@ function creditOnly(p: WidgetPayloadOk): VNode {
 // DECKARD-001 — the compact rating badge for site footers: Google's own rating, stars and review
 // count, centred, the whole line one link. Only Google's figures are shown; with no fresh rating
 // it says so instead of inventing one. Google is named in text (no Google logo is drawn).
-function rating(p: WidgetPayloadOk, opts: RenderOptions): VNode {
+// The floating badge's toggle for the review panel: the same parts as the badge, as one button.
+function panelToggle(cls: string, label: string, parts: Array<VNode | null>): VNode {
+  return h("button", { class: cls, type: "button", "data-action": "panel", "aria-expanded": "false", "aria-controls": "lv-panel", "aria-label": `${label}. Show recent reviews.` }, ...parts);
+}
+
+// SHOWCASE-006 — the panel a floating rating badge opens: the 3 newest reviews (every rating), the
+// Google links, and the owner's contact button when one is saved (068). Hidden until opened.
+function reviewPanel(p: WidgetPayloadOk, now: Date, locale?: string): VNode {
+  const reviews = p.reviews.slice(0, PANEL_REVIEWS);
+  const all = safeHref(p.links.googleReviews);
+  const write = safeHref(p.links.writeReview);
+  const cta = ctaLink(p.cta);
+  return h(
+    "div",
+    { class: "lv-panel", id: "lv-panel", role: "region", "aria-label": "Recent Google reviews", hidden: "" },
+    h("p", { class: "lv-panel-title" }, "Recent Google reviews"),
+    reviews.length > 0
+      ? h("ul", { class: "lv-panel-list", role: "list" }, ...reviews.map((r, i) => h("li", { class: "lv-cell" }, card(r, i, now, locale))))
+      : h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one."),
+    // The actions stay pinned to the panel's bottom edge while the reviews scroll (small screens).
+    cta || all || write
+      ? h(
+          "div",
+          { class: "lv-panel-foot" },
+          cta ? h("a", { class: "lv-cta", href: cta.href, ...(cta.external ? EXTERNAL : {}), "data-count": "cta" }, cta.label) : null,
+          all || write
+            ? h(
+                "div",
+                { class: "lv-panel-links" },
+                all ? h("a", { class: "lv-link", href: all, ...GOOGLE }, "See all reviews on Google") : null,
+                write ? h("a", { class: "lv-link", href: write, ...GOOGLE }, "Write a review") : null,
+              )
+            : null,
+        )
+      : null,
+  );
+}
+
+function rating(p: WidgetPayloadOk, opts: RenderOptions, panel = false): VNode {
   const { average, total } = p.rating;
   const href = ratingHref(p, opts.link);
   const avg = average != null ? formatAverage(average, opts.locale) : null;
@@ -228,8 +338,9 @@ function rating(p: WidgetPayloadOk, opts: RenderOptions): VNode {
     average != null ? { ...stars(average, label, "lg"), attrs: { class: "lv-stars lv-stars-lg", "aria-hidden": "true" } } : null,
     count ? h("span", { class: "lv-rating-count", "aria-hidden": "true" }, count) : avg ? null : h("span", { class: "lv-rating-count", "aria-hidden": "true" }, "See our reviews"),
   ];
+  if (panel) return panelToggle("lv-rating-body", label, parts);
   return href
-    ? h("a", { class: "lv-rating-body", href, ...EXTERNAL, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts)
+    ? h("a", { class: "lv-rating-body", href, ...GOOGLE, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts)
     : h("div", { class: "lv-rating-body", role: "img", "aria-label": label }, ...parts);
 }
 
@@ -252,7 +363,7 @@ export function ratingWord(average: number | null): string | null {
 // DECKARD-001 — the spotlight rating card (founders' reference: navy, large rating word, gold
 // stars, review count, Google named). Same rules as the compact badge: Google's figures only, one
 // validated link, no Google logo, the credit (when shown) below.
-function spotlight(p: WidgetPayloadOk, opts: RenderOptions): VNode {
+function spotlight(p: WidgetPayloadOk, opts: RenderOptions, panel = false): VNode {
   const { average, total } = p.rating;
   const href = ratingHref(p, opts.link);
   const avg = average != null ? formatAverage(average, opts.locale) : null;
@@ -266,8 +377,9 @@ function spotlight(p: WidgetPayloadOk, opts: RenderOptions): VNode {
     h("span", { class: "lv-spot-count", ...hide }, [word && avg ? `${avg} out of 5` : null, reviews ? `Based on ${reviews}` : avg ? null : "See them on Google"].filter(Boolean).join(" · ")),
     h("span", { class: "lv-spot-source", ...hide }, "Google reviews"),
   ];
+  if (panel) return panelToggle("lv-spot-body", label, parts);
   return href
-    ? h("a", { class: "lv-spot-body", href, ...EXTERNAL, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts)
+    ? h("a", { class: "lv-spot-body", href, ...GOOGLE, "aria-label": `${label}. Opens Google in a new tab.` }, ...parts)
     : h("div", { class: "lv-spot-body", role: "img", "aria-label": label }, ...parts);
 }
 
@@ -277,10 +389,13 @@ export function buildWidget(p: WidgetPayloadOk, opts: RenderOptions = {}): VNode
   const count = resolveCount(opts.count, p.appearance.reviewCount);
   const reviews = p.reviews.slice(0, count);
   const withCredit = opts.credit === true;
+  const float = resolveFloat(opts.float, layout);
 
-  if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale)], withCredit);
+  if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale)], withCredit, "", float);
   if (layout === "rating") {
-    return resolveRatingStyle(opts.style) === "spotlight" ? shell(p, "rating", [spotlight(p, opts)], withCredit, " lv-spotlight") : shell(p, "rating", [rating(p, opts)], withCredit);
+    const panel = resolvePanel(opts.panel, layout, float) !== null;
+    const body = [panel ? reviewPanel(p, now, opts.locale) : null, resolveRatingStyle(opts.style) === "spotlight" ? spotlight(p, opts, panel) : rating(p, opts, panel)];
+    return shell(p, "rating", panel ? body : body.slice(1), withCredit, resolveRatingStyle(opts.style) === "spotlight" ? " lv-spotlight" : "", float);
   }
 
   const carousel = layout === "carousel" && reviews.length > 0;
@@ -292,7 +407,7 @@ export function buildWidget(p: WidgetPayloadOk, opts: RenderOptions = {}): VNode
         h("button", { class: "lv-nav lv-next", type: "button", "data-action": "next", "aria-label": "Next reviews" }, "›"),
       )
     : null;
-  const head = header(p, opts.locale, nav);
+  const head = header(p, opts.locale, nav, freshness(reviews, now, opts.locale));
   if (reviews.length === 0) {
     return shell(p, layout, [head, h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one.")], withCredit);
   }
@@ -312,6 +427,7 @@ export function buildWidget(p: WidgetPayloadOk, opts: RenderOptions = {}): VNode
         "div",
         { class: "lv-carousel", role: "region", "aria-roledescription": "carousel", "aria-label": "Google reviews" },
         h("ul", { class: "lv-track", role: "list", tabindex: "0", "aria-label": "Reviews, use arrow keys to scroll" }, ...items),
+        reviews.length > 1 ? dots(reviews.length) : null,
       ),
     ],
     withCredit,
