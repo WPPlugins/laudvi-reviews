@@ -1,8 +1,9 @@
 <?php
 /**
  * Plugin Name:       Laudvi Reviews
+ * Plugin URI:        https://www.laudvi.com/google-review-widget
  * Description:       Show your business's Google reviews from Laudvi on your site with a block or a shortcode.
- * Version:           0.5.0
+ * Version:           0.5.1
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Laudvi
@@ -20,14 +21,16 @@ defined( 'ABSPATH' ) || exit;
  * A thin adapter for the Review Showcase in a Laudvi account. The plugin prints a placeholder and
  * enqueues its own bundled, readable script (assets/laudvi-reviews.js), which requests the widget's
  * published data, as JSON, from Laudvi's API in the visitor's browser and renders it. No code is
- * loaded from another site. The plugin stores two settings (the public widget key and whether to
- * show the optional "Powered by Laudvi.com" link, off by default) and nothing else: no reviews, no
+ * loaded from another site. The plugin stores three settings (the public widget key, whether to
+ * show the optional "Powered by Laudvi.com" link and whether to count engagement, both off by default) and nothing else: no reviews, no
  * credentials, no tracking, no server-side requests.
  */
 
-const LAUDVI_RS_VERSION       = '0.5.0';
+const LAUDVI_RS_VERSION       = '0.5.1';
 const LAUDVI_RS_OPTION        = 'laudvi_reviews_key';
 const LAUDVI_RS_CREDIT_OPTION = 'laudvi_reviews_show_credit';
+// Shown only on this plugin's own settings page (a link the administrator may click; nothing is sent).
+const LAUDVI_RS_SIGNUP_URL    = 'https://www.laudvi.com/signup?utm_source=wordpress&utm_medium=plugin-settings&utm_campaign=laudvi-reviews';
 const LAUDVI_RS_COUNTS_OPTION = 'laudvi_reviews_count_engagement';
 const LAUDVI_RS_HANDLE        = 'laudvi-reviews';
 const LAUDVI_RS_LAYOUTS       = array( 'badge', 'carousel', 'grid', 'rating' );
@@ -278,6 +281,7 @@ function laudvi_rs_settings_page() {
 					<td>
 						<input id="laudvi-rs-key" name="<?php echo esc_attr( LAUDVI_RS_OPTION ); ?>" type="text" class="regular-text code" value="<?php echo esc_attr( get_option( LAUDVI_RS_OPTION, '' ) ); ?>" autocomplete="off" spellcheck="false" />
 						<p class="description"><?php esc_html_e( 'Copy it from your Laudvi account: Settings → Website widget. The key is public; it only identifies which reviews to show.', 'laudvi-reviews' ); ?></p>
+						<p class="description laudvi-rs-signup"><?php esc_html_e( 'No Laudvi account yet?', 'laudvi-reviews' ); ?> <a href="<?php echo esc_url( LAUDVI_RS_SIGNUP_URL ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Start a 14-day free trial at laudvi.com', 'laudvi-reviews' ); ?></a> <?php esc_html_e( '(no credit card to start). Laudvi is a paid service; the plugin itself is free.', 'laudvi-reviews' ); ?></p>
 					</td>
 				</tr>
 				<tr>

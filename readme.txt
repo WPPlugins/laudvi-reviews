@@ -4,7 +4,7 @@ Tags: reviews, google reviews, testimonials, review widget
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.0
+Stable tag: 0.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Show your business's Google reviews from your Laudvi account as a badge, carouse
 
 == Description ==
 
-[Laudvi](https://www.laudvi.com/?utm_source=wordpress.org&utm_medium=plugin-listing&utm_campaign=laudvi-reviews) is a hosted customer review service for small businesses: it helps a business ask its customers for reviews and keeps its Google reviews in one place. One feature, the Review Showcase, lets the business show its own Google reviews on its website.
+[Laudvi](https://www.laudvi.com/?utm_source=wordpress.org&utm_medium=plugin-listing&utm_campaign=laudvi-reviews) is customer review software for local businesses. Laudvi helps local businesses get more customer reviews, monitor their reviews, track nearby competitors and showcase customer reviews on their websites. This plugin brings one Laudvi feature, the Review Showcase, to WordPress: it shows the business's own Google reviews on its website.
 
 This plugin connects your WordPress site to the Review Showcase in your Laudvi account. Add the "Laudvi Reviews" block, or the `[laudvi_reviews]` shortcode, to any page.
 
@@ -99,7 +99,7 @@ It adds one deferred script from your own site, only on pages that show the widg
 
 = What is removed when I delete the plugin? =
 
-Both of its settings (the widget key and the link choice). It creates no other data in WordPress.
+Its three settings (the widget key, the link choice and the engagement-counts choice). It creates no other data in WordPress.
 
 == Screenshots ==
 
@@ -108,6 +108,10 @@ Both of its settings (the widget key and the link choice). It creates no other d
 3. Settings → Laudvi Reviews: your widget key, and the optional "Powered by Laudvi.com" link and engagement counts, both off by default.
 
 == Changelog ==
+
+= 0.5.1 =
+* Settings → Laudvi Reviews links to laudvi.com for anyone who doesn't have a Laudvi account yet.
+* Corrected the FAQ: deleting the plugin removes its three settings.
 
 = 0.5.0 =
 * A floating rating badge can open your 3 newest Google reviews (`panel="reviews"`, or the block's checkbox), with links to all your reviews on Google and your contact button if you set one in Laudvi.
