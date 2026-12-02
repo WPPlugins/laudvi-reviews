@@ -132,6 +132,10 @@ button.lv-rating-body:hover .lv-rating-count,button.lv-spot-body:hover .lv-spot-
 .lv-cta{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--lv-accent);color:#ffffff;font-weight:600}
 .lv-dark .lv-cta{color:#17191c}
 a.lv-cta:hover{text-decoration:none;filter:brightness(1.08)}
+.lv-cta-row{display:flex;margin-top:16px}.lv-cta-row .lv-cta{display:inline-flex}
+.lv-badge .lv-cta-row{margin-top:10px}.lv-rating .lv-cta-row{margin-top:4px}
+.lv-cta-num{display:none}
+@media (hover:hover) and (pointer:fine){.lv-cta-num{display:inline;margin-left:.45em;font-weight:500}}
 @media (prefers-reduced-motion:reduce){.lv-track{scroll-behavior:auto}.lv-skeleton{animation:none}}
 @media (forced-colors:active){.lv-stars-fill{color:CanvasText}.lv-spot-body{border:1px solid CanvasText}.lv-card,.lv-badge-body,.lv-rating-body,.lv-nav,.lv-close,.lv-panel{border-color:CanvasText}.lv-cta{border:1px solid CanvasText}.lv-avatar{forced-color-adjust:none}.lv-dot::before{forced-color-adjust:none;background:GrayText}.lv-dot[aria-current="true"]::before{background:CanvasText}}
 `;

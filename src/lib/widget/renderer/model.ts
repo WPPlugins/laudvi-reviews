@@ -4,7 +4,7 @@
 // becomes text children; links pass safeHref.
 
 import { CTA_ACTIONS, CTA_LABELS, EMBED_LAYOUTS, FLOAT_POSITIONS, PANEL_MODES, LAUDVI_CREDIT_TEXT, LAUDVI_CREDIT_URL, RATING_LINK_TARGETS, RATING_STYLES, WIDGET_MAX_REVIEWS, WIDGET_MIN_REVIEWS, type EmbedLayout, type FloatPosition, type PanelMode, type WidgetCta, type RatingLinkTarget, type RatingStyle, type WidgetPayloadOk, type WidgetReview } from "../contract";
-import { h, safeHref, safeTelHref, type VNode } from "./vdom";
+import { h, safeHref, safeSmsHref, safeTelHref, type VNode } from "./vdom";
 
 export type RenderOptions = {
   layout?: string | null; // per-embed override (data-layout, block / shortcode attribute)
@@ -54,16 +54,48 @@ export function resolvePanel(requested: string | null | undefined, layout: Embed
   return layout === "rating" && float !== null && PANEL_MODES.includes(requested as PanelMode) ? (requested as PanelMode) : null;
 }
 
-// The owner's contact button (068), when the payload has a valid one: fixed words per action, a
-// tel: number for "call", an https link otherwise. Anything else shows no button.
-export function ctaLink(cta: WidgetCta | null | undefined): { label: string; href: string; external: boolean } | null {
+// The owner's contact button (068/075), when the payload has a valid one: fixed words per action,
+// a tel: number for "call", an sms: number for "text", an https link otherwise. Anything else
+// shows no button. `number` is the readable number a "Text us" button also shows on computers.
+export function ctaLink(cta: WidgetCta | null | undefined): { label: string; href: string; external: boolean; number?: string } | null {
   if (!cta || !CTA_ACTIONS.includes(cta.action)) return null;
   if (cta.action === "call") {
     const tel = safeTelHref(cta.href);
     return tel ? { label: CTA_LABELS.call, href: tel, external: false } : null;
   }
+  if (cta.action === "text") {
+    const sms = safeSmsHref(cta.href);
+    return sms ? { label: CTA_LABELS.text, href: sms, external: false, number: displayPhone(sms.slice(4)) } : null;
+  }
   const href = safeHref(cta.href);
   return href ? { label: CTA_LABELS[cta.action], href, external: true } : null;
+}
+
+// +1 and 10 digits → "(941) 555-0123"; any other number stays as stored (+ and digits).
+export function displayPhone(n: string): string {
+  const us = /^\+1([0-9]{3})([0-9]{3})([0-9]{4})$/.exec(n);
+  return us ? `(${us[1]}) ${us[2]}-${us[3]}` : n;
+}
+
+// The contact button itself, the same in every layout and in the floating panel. Counted (on
+// counting embeds only) as a cta_click. "Text us" opens the visitor's own messaging app on
+// phones; on computers, which may have no messaging app, the number is also shown so the visitor
+// can text it from their phone (styles.ts: .lv-cta-num appears only with a fine pointer).
+function ctaButton(p: WidgetPayloadOk): VNode | null {
+  const cta = ctaLink(p.cta);
+  if (!cta) return null;
+  const attrs = { class: "lv-cta", href: cta.href, ...(cta.external ? EXTERNAL : {}), "data-count": "cta" };
+  return cta.number
+    ? h("a", { ...attrs, "aria-label": `${cta.label} at ${cta.number}` }, cta.label, h("span", { class: "lv-cta-num", "aria-hidden": "true" }, cta.number))
+    : h("a", attrs, cta.label);
+}
+
+// SHOWCASE-011: the button under the reviews of a widget placed in the page (carousel, grid, and
+// the in-page badge and rating). A floating widget never shows it in the corner (that would be a
+// sticky contact bar over the merchant's page); it appears only inside the panel a visitor opens.
+function ctaRow(p: WidgetPayloadOk): VNode | null {
+  const button = ctaButton(p);
+  return button ? h("div", { class: "lv-cta-row" }, button) : null;
 }
 
 export const PANEL_REVIEWS = 3;
@@ -299,7 +331,7 @@ function reviewPanel(p: WidgetPayloadOk, now: Date, locale?: string): VNode {
   const reviews = p.reviews.slice(0, PANEL_REVIEWS);
   const all = safeHref(p.links.googleReviews);
   const write = safeHref(p.links.writeReview);
-  const cta = ctaLink(p.cta);
+  const cta = ctaButton(p);
   return h(
     "div",
     { class: "lv-panel", id: "lv-panel", role: "region", "aria-label": "Recent Google reviews", hidden: "" },
@@ -312,7 +344,7 @@ function reviewPanel(p: WidgetPayloadOk, now: Date, locale?: string): VNode {
       ? h(
           "div",
           { class: "lv-panel-foot" },
-          cta ? h("a", { class: "lv-cta", href: cta.href, ...(cta.external ? EXTERNAL : {}), "data-count": "cta" }, cta.label) : null,
+          cta,
           all || write
             ? h(
                 "div",
@@ -391,10 +423,13 @@ export function buildWidget(p: WidgetPayloadOk, opts: RenderOptions = {}): VNode
   const withCredit = opts.credit === true;
   const float = resolveFloat(opts.float, layout);
 
-  if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale)], withCredit, "", float);
+  // The contact button (SHOWCASE-011) sits under in-page widgets; floating ones show it only in
+  // their panel (see ctaRow).
+  const row = float ? null : ctaRow(p);
+  if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale), row], withCredit, "", float);
   if (layout === "rating") {
     const panel = resolvePanel(opts.panel, layout, float) !== null;
-    const body = [panel ? reviewPanel(p, now, opts.locale) : null, resolveRatingStyle(opts.style) === "spotlight" ? spotlight(p, opts, panel) : rating(p, opts, panel)];
+    const body = [panel ? reviewPanel(p, now, opts.locale) : null, resolveRatingStyle(opts.style) === "spotlight" ? spotlight(p, opts, panel) : rating(p, opts, panel), row];
     return shell(p, "rating", panel ? body : body.slice(1), withCredit, resolveRatingStyle(opts.style) === "spotlight" ? " lv-spotlight" : "", float);
   }
 
@@ -409,14 +444,14 @@ export function buildWidget(p: WidgetPayloadOk, opts: RenderOptions = {}): VNode
     : null;
   const head = header(p, opts.locale, nav, freshness(reviews, now, opts.locale));
   if (reviews.length === 0) {
-    return shell(p, layout, [head, h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one.")], withCredit);
+    return shell(p, layout, [head, h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one."), row], withCredit);
   }
   const items = reviews.map((r, i) =>
     layout === "carousel"
       ? h("li", { class: "lv-slide", role: "group", "aria-roledescription": "slide", "aria-label": `${i + 1} of ${reviews.length}` }, card(r, i, now, opts.locale))
       : h("li", { class: "lv-cell" }, card(r, i, now, opts.locale)),
   );
-  if (layout === "grid") return shell(p, "grid", [head, h("ul", { class: "lv-grid-list", role: "list" }, ...items)], withCredit);
+  if (layout === "grid") return shell(p, "grid", [head, h("ul", { class: "lv-grid-list", role: "list" }, ...items), row], withCredit);
 
   return shell(
     p,
@@ -429,6 +464,7 @@ export function buildWidget(p: WidgetPayloadOk, opts: RenderOptions = {}): VNode
         h("ul", { class: "lv-track", role: "list", tabindex: "0", "aria-label": "Reviews, use arrow keys to scroll" }, ...items),
         reviews.length > 1 ? dots(reviews.length) : null,
       ),
+      row,
     ],
     withCredit,
   );

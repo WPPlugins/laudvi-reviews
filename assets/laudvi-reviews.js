@@ -1,4 +1,4 @@
-/*! Laudvi Review Showcase renderer 1.10.0 (wordpress build) | contract v1 | GPL-2.0-or-later | https://www.laudvi.com */
+/*! Laudvi Review Showcase renderer 1.11.0 (wordpress build) | contract v1 | GPL-2.0-or-later | https://www.laudvi.com */
 "use strict";
 (() => {
   // lib/widget/contract.ts
@@ -9,8 +9,8 @@
   var RATING_STYLES = ["compact", "spotlight"];
   var FLOAT_POSITIONS = ["right", "left"];
   var PANEL_MODES = ["reviews"];
-  var CTA_ACTIONS = ["call", "book", "quote", "contact"];
-  var CTA_LABELS = { call: "Call us", book: "Book now", quote: "Get a quote", contact: "Contact us" };
+  var CTA_ACTIONS = ["call", "text", "book", "quote", "contact"];
+  var CTA_LABELS = { call: "Call us", text: "Text us", book: "Book now", quote: "Get a quote", contact: "Contact us" };
   var WIDGET_MIN_REVIEWS = 3;
   var WIDGET_MAX_REVIEWS = 12;
   var LAUDVI_CREDIT_TEXT = "Powered by Laudvi.com";
@@ -28,6 +28,9 @@
   function safeTelHref(url) {
     return url && /^tel:[+]?[0-9]{7,15}$/.test(url) ? url : null;
   }
+  function safeSmsHref(url) {
+    return url && /^sms:[+]?[0-9]{7,15}$/.test(url) ? url : null;
+  }
   function safeHref(url) {
     if (!url) return null;
     try {
@@ -41,23 +44,23 @@
     return ATTRS.has(name) || /^aria-[a-z]+$/.test(name);
   }
   function toDom(doc, node) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     if (typeof node === "string") return doc.createTextNode(node);
     if (!TAGS.has(node.tag)) throw new Error(`renderer: tag not allowed: ${node.tag}`);
     const el = doc.createElement(node.tag);
     for (const [name, value] of Object.entries((_a = node.attrs) != null ? _a : {})) {
       if (!allowed(name)) continue;
       if (name === "href") {
-        const href = (_b = safeHref(value)) != null ? _b : safeTelHref(value);
+        const href = (_c = (_b = safeHref(value)) != null ? _b : safeTelHref(value)) != null ? _c : safeSmsHref(value);
         if (href) el.setAttribute("href", href);
         continue;
       }
       el.setAttribute(name, value);
     }
-    for (const [prop, value] of Object.entries((_c = node.style) != null ? _c : {})) {
+    for (const [prop, value] of Object.entries((_d = node.style) != null ? _d : {})) {
       if (/^--lv-[a-z-]+$/.test(prop)) el.style.setProperty(prop, value);
     }
-    for (const child of (_d = node.children) != null ? _d : []) if (child !== null && child !== false && child !== void 0) el.appendChild(toDom(doc, child));
+    for (const child of (_e = node.children) != null ? _e : []) if (child !== null && child !== false && child !== void 0) el.appendChild(toDom(doc, child));
     return el;
   }
 
@@ -90,8 +93,26 @@
       const tel = safeTelHref(cta.href);
       return tel ? { label: CTA_LABELS.call, href: tel, external: false } : null;
     }
+    if (cta.action === "text") {
+      const sms = safeSmsHref(cta.href);
+      return sms ? { label: CTA_LABELS.text, href: sms, external: false, number: displayPhone(sms.slice(4)) } : null;
+    }
     const href = safeHref(cta.href);
     return href ? { label: CTA_LABELS[cta.action], href, external: true } : null;
+  }
+  function displayPhone(n) {
+    const us = /^\+1([0-9]{3})([0-9]{3})([0-9]{4})$/.exec(n);
+    return us ? `(${us[1]}) ${us[2]}-${us[3]}` : n;
+  }
+  function ctaButton(p) {
+    const cta = ctaLink(p.cta);
+    if (!cta) return null;
+    const attrs = { class: "lv-cta", href: cta.href, ...cta.external ? EXTERNAL : {}, "data-count": "cta" };
+    return cta.number ? h("a", { ...attrs, "aria-label": `${cta.label} at ${cta.number}` }, cta.label, h("span", { class: "lv-cta-num", "aria-hidden": "true" }, cta.number)) : h("a", attrs, cta.label);
+  }
+  function ctaRow(p) {
+    const button = ctaButton(p);
+    return button ? h("div", { class: "lv-cta-row" }, button) : null;
   }
   var PANEL_REVIEWS = 3;
   function resolveCount(requested, fallback) {
@@ -279,7 +300,7 @@
     const reviews = p.reviews.slice(0, PANEL_REVIEWS);
     const all = safeHref(p.links.googleReviews);
     const write = safeHref(p.links.writeReview);
-    const cta = ctaLink(p.cta);
+    const cta = ctaButton(p);
     return h(
       "div",
       { class: "lv-panel", id: "lv-panel", role: "region", "aria-label": "Recent Google reviews", hidden: "" },
@@ -289,7 +310,7 @@
       cta || all || write ? h(
         "div",
         { class: "lv-panel-foot" },
-        cta ? h("a", { class: "lv-cta", href: cta.href, ...cta.external ? EXTERNAL : {}, "data-count": "cta" }, cta.label) : null,
+        cta,
         all || write ? h(
           "div",
           { class: "lv-panel-links" },
@@ -350,10 +371,11 @@
     const reviews = p.reviews.slice(0, count);
     const withCredit = opts.credit === true;
     const float = resolveFloat(opts.float, layout);
-    if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale)], withCredit, "", float);
+    const row = float ? null : ctaRow(p);
+    if (layout === "badge") return shell(p, "badge", [badge(p, opts.locale), row], withCredit, "", float);
     if (layout === "rating") {
       const panel = resolvePanel(opts.panel, layout, float) !== null;
-      const body = [panel ? reviewPanel(p, now, opts.locale) : null, resolveRatingStyle(opts.style) === "spotlight" ? spotlight(p, opts, panel) : rating(p, opts, panel)];
+      const body = [panel ? reviewPanel(p, now, opts.locale) : null, resolveRatingStyle(opts.style) === "spotlight" ? spotlight(p, opts, panel) : rating(p, opts, panel), row];
       return shell(p, "rating", panel ? body : body.slice(1), withCredit, resolveRatingStyle(opts.style) === "spotlight" ? " lv-spotlight" : "", float);
     }
     const carousel = layout === "carousel" && reviews.length > 0;
@@ -365,12 +387,12 @@
     ) : null;
     const head = header(p, opts.locale, nav, freshness(reviews, now, opts.locale));
     if (reviews.length === 0) {
-      return shell(p, layout, [head, h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one.")], withCredit);
+      return shell(p, layout, [head, h("p", { class: "lv-empty" }, "No Google reviews yet. Be the first to leave one."), row], withCredit);
     }
     const items = reviews.map(
       (r, i) => layout === "carousel" ? h("li", { class: "lv-slide", role: "group", "aria-roledescription": "slide", "aria-label": `${i + 1} of ${reviews.length}` }, card(r, i, now, opts.locale)) : h("li", { class: "lv-cell" }, card(r, i, now, opts.locale))
     );
-    if (layout === "grid") return shell(p, "grid", [head, h("ul", { class: "lv-grid-list", role: "list" }, ...items)], withCredit);
+    if (layout === "grid") return shell(p, "grid", [head, h("ul", { class: "lv-grid-list", role: "list" }, ...items), row], withCredit);
     return shell(
       p,
       "carousel",
@@ -381,7 +403,8 @@
           { class: "lv-carousel", role: "region", "aria-roledescription": "carousel", "aria-label": "Google reviews" },
           h("ul", { class: "lv-track", role: "list", tabindex: "0", "aria-label": "Reviews, use arrow keys to scroll" }, ...items),
           reviews.length > 1 ? dots(reviews.length) : null
-        )
+        ),
+        row
       ],
       withCredit
     );
@@ -525,6 +548,10 @@ button.lv-rating-body:hover .lv-rating-count,button.lv-spot-body:hover .lv-spot-
 .lv-cta{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--lv-accent);color:#ffffff;font-weight:600}
 .lv-dark .lv-cta{color:#17191c}
 a.lv-cta:hover{text-decoration:none;filter:brightness(1.08)}
+.lv-cta-row{display:flex;margin-top:16px}.lv-cta-row .lv-cta{display:inline-flex}
+.lv-badge .lv-cta-row{margin-top:10px}.lv-rating .lv-cta-row{margin-top:4px}
+.lv-cta-num{display:none}
+@media (hover:hover) and (pointer:fine){.lv-cta-num{display:inline;margin-left:.45em;font-weight:500}}
 @media (prefers-reduced-motion:reduce){.lv-track{scroll-behavior:auto}.lv-skeleton{animation:none}}
 @media (forced-colors:active){.lv-stars-fill{color:CanvasText}.lv-spot-body{border:1px solid CanvasText}.lv-card,.lv-badge-body,.lv-rating-body,.lv-nav,.lv-close,.lv-panel{border-color:CanvasText}.lv-cta{border:1px solid CanvasText}.lv-avatar{forced-color-adjust:none}.lv-dot::before{forced-color-adjust:none;background:GrayText}.lv-dot[aria-current="true"]::before{background:CanvasText}}
 `;
@@ -758,7 +785,7 @@ a.lv-cta:hover{text-decoration:none;filter:brightness(1.08)}
   }
 
   // lib/widget/renderer/version.ts
-  var RENDERER_VERSION = "1.10.0";
+  var RENDERER_VERSION = "1.11.0";
 
   // lib/widget/renderer/entry.ts
   var w = window;

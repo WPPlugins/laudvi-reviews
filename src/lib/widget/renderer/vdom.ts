@@ -25,6 +25,11 @@ export function safeTelHref(url: string | null | undefined): string | null {
   return url && /^tel:[+]?[0-9]{7,15}$/.test(url) ? url : null;
 }
 
+// SHOWCASE-011: a "Text us" link: sms: with digits only and no message body (validated server-side too).
+export function safeSmsHref(url: string | null | undefined): string | null {
+  return url && /^sms:[+]?[0-9]{7,15}$/.test(url) ? url : null;
+}
+
 // Only https links, never credentials (the data is validated server-side too).
 export function safeHref(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -49,7 +54,7 @@ export function toDom(doc: Doc, node: VNode | string): Node {
   for (const [name, value] of Object.entries(node.attrs ?? {})) {
     if (!allowed(name)) continue;
     if (name === "href") {
-      const href = safeHref(value) ?? safeTelHref(value);
+      const href = safeHref(value) ?? safeTelHref(value) ?? safeSmsHref(value);
       if (href) el.setAttribute("href", href);
       continue;
     }

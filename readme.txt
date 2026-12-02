@@ -4,7 +4,7 @@ Tags: reviews, google reviews, testimonials, review widget
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.1
+Stable tag: 0.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ This plugin connects your WordPress site to the Review Showcase in your Laudvi a
 
 You can create several widgets in Laudvi, for example a carousel for your homepage and a grid for your reviews page, each with its own settings and key. Give a block its widget key (in the block settings), or use `[laudvi_reviews key="YOUR-WIDGET-KEY"]`; blocks and shortcodes without a key show the widget whose key is saved in Settings → Laudvi Reviews.
 
-* In your Laudvi account you choose whether the Review Showcase is published, its layout, colours and number of reviews, and whether your replies are shown.
+* In your Laudvi account you choose whether the Review Showcase is published, its layout, colours and number of reviews, whether your replies are shown, and an optional contact button.
 * Changes appear on your site without editing the page.
 * The plugin stores three settings: your public widget key, whether to show an optional "Powered by Laudvi.com" link, and whether to count engagement (both off unless you turn them on). It stores no reviews or credentials and makes no requests from your server.
 
@@ -33,6 +33,10 @@ Laudvi is a paid service: $49/month, month-to-month, after a 14-day free trial (
 3. In each visitor's browser, that script requests your published Review Showcase data from Laudvi (see External services) and draws it inside the placeholder. Its styles stay inside the widget and don't affect your theme.
 
 No other code or stylesheet is loaded from anywhere else.
+
+= Optional contact button =
+
+In your Laudvi account you can add one contact button to a widget: "Call us", "Text us", "Book now", "Get a quote" or "Contact us", with your phone number or your own web page. It appears under the reviews on the carousel, grid and in-page badges, and inside the review panel of a floating rating badge when a visitor opens it; it never floats over your page on its own. "Call us" and "Text us" open the visitor's own phone or messaging app, and on a computer "Text us" also shows the number. Nothing is sent through Laudvi or this plugin, and no message is stored. Without a button set in Laudvi, the widget looks exactly as before.
 
 = Source code =
 
@@ -50,7 +54,7 @@ The widget can show a small "Powered by Laudvi.com" link under the reviews. It i
 * `count`: 3 to 12 reviews.
 * `style` (rating layout): `compact` (default) or `spotlight` (a navy card).
 * `link` (rating layout): `reviews` (default: your reviews on Google) or `write` (the page to leave a Google review).
-* `panel` (a floating rating badge): `reviews` lets visitors tap the badge to see your 3 newest Google reviews, with links to all your reviews on Google.
+* `panel` (a floating rating badge): `reviews` lets visitors tap the badge to see your 3 newest Google reviews, with links to all your reviews on Google and your contact button if you set one.
 * `float` (badge and rating layouts): `right` or `left` keeps it in that bottom corner of the screen as visitors scroll. Visitors can hide it with its × button for the page they are on; nothing is stored.
 
 Examples: `[laudvi_reviews layout="grid" count="6"]`, `[laudvi_reviews layout="rating" style="spotlight" float="right"]`
@@ -63,7 +67,7 @@ This plugin relies on the Laudvi service (https://www.laudvi.com), operated by L
 * **Where:** `https://www.laudvi.com/api/widget/v1/{your widget key}` (optionally with `?count=` when you set a number of reviews).
 * **What is sent:** your public widget key and the review count, plus what any browser request carries: the visitor's IP address, user agent and, under the browser's usual referrer policy, your site's address (normally just the domain) in the Referer header. The request is made without cookies or credentials, and no visitor identifier, page content or form data is sent. Laudvi doesn't use the Referer for the widget.
 * **What Laudvi does with it:** it returns your published reviews, your Google rating and review count, your business name and your appearance settings. To protect the service from abuse, Laudvi briefly counts requests per IP address in memory, using a one-way hash of the address; the Laudvi application does not store visitors' IP addresses. Vercel, which hosts Laudvi, keeps standard request logs that include the IP address and browser type for up to 30 days.
-* **What is returned:** only what you chose to publish in Laudvi: reviewer display names, star ratings, review text and dates as they appear on Google, and, if you turned them on, your replies.
+* **What is returned:** only what you chose to publish in Laudvi: reviewer display names, star ratings, review text and dates as they appear on Google, and, if you turned them on, your replies and your contact button's link (a phone number or your own web page).
 * **Engagement counts (off unless you turn them on):** only if an administrator ticks "Count how often the widget is loaded, seen and clicked" in Settings → Laudvi Reviews, each visitor's browser also sends `https://www.laudvi.com/api/widget/v1/{your widget key}/count` a one-word message: when the widget loads, when at least half of it has been on screen for a second (each at most once per page view), and when a Google link or your contact button is clicked. It is sent without cookies and without the page address (no Referer); like any request it carries the IP address, user agent and your site's domain. Laudvi adds it to that day's totals and keeps only those totals, for up to about 13 months; it never stores the request or anything that identifies the visitor.
 * **No cookies or storage:** the widget sets no cookies, uses no local storage, and loads no third-party analytics or advertising code.
 
@@ -108,6 +112,11 @@ Its three settings (the widget key, the link choice and the engagement-counts ch
 3. Settings → Laudvi Reviews: your widget key, and the optional "Powered by Laudvi.com" link and engagement counts, both off by default.
 
 == Changelog ==
+
+= 0.6.0 =
+* The contact button you set in Laudvi now also appears under the reviews on the carousel, grid and in-page badges, not only in the floating review panel. A floating badge still shows it only inside the panel a visitor opens.
+* New "Text us" button: it opens the visitor's own messaging app with a new text to your number (on a computer, the number is shown too). Nothing is sent through Laudvi.
+* With engagement counts turned on, taps on the button are counted in the daily totals, as before.
 
 = 0.5.1 =
 * Settings → Laudvi Reviews links to laudvi.com for anyone who doesn't have a Laudvi account yet.

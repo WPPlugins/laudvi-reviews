@@ -43,9 +43,11 @@ export type PanelMode = (typeof PANEL_MODES)[number];
 
 // SHOWCASE-005A/006 — the widget's optional contact button (migration 068). The server sends the
 // action and the owner's saved link; the WORDS are fixed here per action (never sent as text).
-export const CTA_ACTIONS = ["call", "book", "quote", "contact"] as const;
+// SHOWCASE-011 (migration 075): "text" opens the visitor's own messaging app (sms:); nothing is sent
+// through Laudvi. Older renderers don't know "text" and show no button (fails closed).
+export const CTA_ACTIONS = ["call", "text", "book", "quote", "contact"] as const;
 export type CtaAction = (typeof CTA_ACTIONS)[number];
-export const CTA_LABELS: Record<CtaAction, string> = { call: "Call us", book: "Book now", quote: "Get a quote", contact: "Contact us" };
+export const CTA_LABELS: Record<CtaAction, string> = { call: "Call us", text: "Text us", book: "Book now", quote: "Get a quote", contact: "Contact us" };
 export type WidgetCta = { action: CtaAction; href: string };
 
 export const WIDGET_MIN_REVIEWS = 3;
@@ -92,7 +94,8 @@ export type WidgetPayloadOk = {
   attribution: { source: "google"; label: string };
   generatedAt: string;
   // cta (added in v1, optional; SHOWCASE-005A): the owner's contact button, when one is saved.
-  // Renderers accept only a known action with a tel: number (call) or an https link (others).
+  // Renderers accept only a known action with a tel: number (call), an sms: number (text) or an
+  // https link (others).
   cta?: WidgetCta | null;
 };
 
